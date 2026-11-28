@@ -104,7 +104,7 @@ function PoolMetric({ label, value, explanation }: { label: string; value: strin
 
 function PoolMarketData({ position: p, demo }: { position: Position; demo?: boolean }) {
   const [result, setResult] = useState<PoolResult | null>(() => demo ? { stats: null, status: 'unavailable', message: 'Pool market data is unavailable in the offline demo.' } : poolStats.peek(p));
-  const [loading, setLoading] = useState(!demo);
+  const [loading, setLoading] = useState(() => !demo && poolStats.peek(p)?.status !== 'ready');
   useEffect(() => {
     if (demo) return;
     let active = true;

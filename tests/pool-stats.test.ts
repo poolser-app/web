@@ -157,3 +157,37 @@ test('pool cache bounds retained entries and re-fetches an evicted reference', a
   await c.load(references.at(-1)!); assert.equal(requests, 129);
   await c.load(references[0]); assert.equal(requests, 130);
 });
+
+test('the market timeout includes time waiting in the shared request queue', async () => {
+  let requests = 0, now = 1000;
+  const c = new PoolStatsCache({ budget: new RequestBudget(5), timeout: 25, now: () => now, fetcher: async () => {
+    requests++; return Response.json(response());
+  } });
+  assert.equal((await c.load(p)).status, 'ready');
+  const queued = await c.load({ ...p, pool: `0x${'4'.repeat(40)}` });
+  assert.equal(queued.status, 'unavailable');
+  assert.match(queued.message!, /timed out/);
+  assert.equal(requests, 1, 'an expired queued read must not start an API request');
+  now += poolStatsTTL;
+  const stale = await c.load(p);
+  assert.equal(stale.status, 'stale');
+  assert.equal(stale.stats!.fetchedAt, 1000);
+  assert.match(stale.message!, /timed out/);
+  assert.equal(requests, 1, 'queue timeout must retain prior data without starting a late request');
+});
+
+test('oversized chunked market responses are cancelled before the rest of the body is consumed', async () => {
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(1_000_001));
+      controller.enqueue(new Uint8Array([32]));
+      controller.close();
+    },
+    cancel() { cancelled = true; },
+  });
+  const result = await cache(async () => new Response(stream)).load(p);
+  assert.equal(result.status, 'unavailable');
+  assert.match(result.message!, /invalid response/);
+  assert.equal(cancelled, true, 'the response-size bound must stop the stream, not buffer it completely');
+});

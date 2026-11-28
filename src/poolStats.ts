@@ -80,32 +80,44 @@ export class PoolStatsCache {
 
   private async fetch(url: string, previous: PoolStats | null): Promise<PoolResult> {
     let result: PoolResult;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeout);
     try {
-      result = await this.budget.run(1, new AbortController().signal, async () => {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), this.timeout);
+      result = await this.budget.run(1, controller.signal, async () => {
+        const response = await this.fetcher(url, { signal: controller.signal, headers: { Accept: 'application/json' }, credentials: 'omit', referrerPolicy: 'no-referrer', mode: 'cors' });
+        if (response.status === 429) throw new PoolDataError('Pool data is rate-limited. Reopen Details after a minute to retry.');
+        if (response.status === 404) throw new PoolDataError('This pool is not indexed by the market data source.');
+        if (!response.ok) throw new PoolDataError('Pool data is unavailable from the market data source.');
+        if (Number(response.headers.get('content-length')) > 1_000_000) {
+          controller.abort(); throw new PoolDataError('Pool data returned an invalid response.');
+        }
+        const reader = response.body?.getReader();
+        if (!reader) throw new PoolDataError('Pool data returned an invalid response.');
+        const decoder = new TextDecoder();
+        let body = '', bytes = 0;
         try {
-          const response = await this.fetcher(url, { signal: controller.signal, headers: { Accept: 'application/json' }, credentials: 'omit', referrerPolicy: 'no-referrer', mode: 'cors' });
-          if (response.status === 429) throw new PoolDataError('Pool data is rate-limited. Reopen Details after a minute to retry.');
-          if (response.status === 404) throw new PoolDataError('This pool is not indexed by the market data source.');
-          if (!response.ok) throw new PoolDataError('Pool data is unavailable from the market data source.');
-          if (Number(response.headers.get('content-length')) > 1_000_000) throw new PoolDataError('Pool data returned an invalid response.');
-          const body = await response.text();
-          if (body.length > 1_000_000) throw new PoolDataError('Pool data returned an invalid response.');
-          let parsed: unknown;
-          try { parsed = JSON.parse(body); } catch { throw new PoolDataError('Pool data returned an invalid response.'); }
-          const stats = parsePoolStats(parsed, this.now());
-          if (!stats) throw new PoolDataError('Volume and TVL are unavailable from the market data source.');
-          return { stats, status: 'ready', ...(stats.volumeUSD24h === null || stats.tvlUSD === null ? { message: 'Pool data is partial. Missing figures remain unavailable.' } : {}) };
-        } catch (error) {
-          // Never render raw fetch/provider errors, which may contain unrelated private information.
-          const safe = error instanceof PoolDataError;
-          throw new PoolDataError(safe ? error.message : controller.signal.aborted ? 'Pool data timed out. Reopen Details after a minute to retry.' : 'Pool data could not be reached. The browser, CORS policy or connection may block access. Reopen Details after a minute to retry.');
-        } finally { clearTimeout(timer); }
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            bytes += value.byteLength;
+            if (bytes > 1_000_000) { await reader.cancel(); throw new PoolDataError('Pool data returned an invalid response.'); }
+            body += decoder.decode(value, { stream: true });
+          }
+          body += decoder.decode();
+        } finally { reader.releaseLock(); }
+        let parsed: unknown;
+        try { parsed = JSON.parse(body); } catch { throw new PoolDataError('Pool data returned an invalid response.'); }
+        const stats = parsePoolStats(parsed, this.now());
+        if (!stats) throw new PoolDataError('Volume and TVL are unavailable from the market data source.');
+        return { stats, status: 'ready', ...(stats.volumeUSD24h === null || stats.tvlUSD === null ? { message: 'Pool data is partial. Missing figures remain unavailable.' } : {}) };
       });
     } catch (error) {
-      result = { stats: previous, status: previous ? 'stale' : 'unavailable', message: (error as Error).message };
-    }
+      // Never render raw fetch/provider errors, which may contain unrelated private information.
+      const message = error instanceof PoolDataError ? error.message : controller.signal.aborted
+        ? 'Pool data timed out. Reopen Details after a minute to retry.'
+        : 'Pool data could not be reached. The browser, CORS policy or connection may block access. Reopen Details after a minute to retry.';
+      result = { stats: previous, status: previous ? 'stale' : 'unavailable', message };
+    } finally { clearTimeout(timer); }
     this.entries.delete(url);
     this.entries.set(url, { result, retryAt: this.now() + (result.status === 'ready' ? poolStatsTTL : 60000) });
     if (this.entries.size > 128) this.entries.delete(this.entries.keys().next().value!);

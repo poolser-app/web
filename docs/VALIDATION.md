@@ -4,7 +4,7 @@ Checked on 2026-11-15 and extended on 2026-11-16 and 2026-11-28. The browser per
 
 ## Deterministic checks
 
-- `npm test`: 53 passing tests (31 original cases, 14 network cases and 8 browser-storage cases). Native parity cases cover uint256 subtraction/wraparound, high fee-growth accumulators and Q128 flooring, signed v4 packed ticks, pool IDs, holdings with token decimal scaling, quote orientation, lower-inclusive/upper-exclusive range boundaries, near-edge/full-range states, zero/dust and unavailable prices/reads.
+- `npm test`: 66 passing tests (31 original cases, 14 network cases, 8 browser-storage cases and 13 pool-statistics cases). Native parity cases cover uint256 subtraction/wraparound, high fee-growth accumulators and Q128 flooring, signed v4 packed ticks, pool IDs, holdings with token decimal scaling, quote orientation, lower-inclusive/upper-exclusive range boundaries, near-edge/full-range states, zero/dust and unavailable prices/reads.
 - Encoded RPC/Multicall fixtures exercise complete v3 + v4 loading at a fixed block, owner-origin v3 `collect` simulation, partial snapshots, failed fee/metadata/ownership reads, price fallback/cache, range shrinking without gaps, 120-window work bounds, saved checkpoints/reorg overlap, lagging nodes, corrupt/quota-limited storage, retries, cancellation and sanitized errors.
 - Browser-global fetch receiver regression covers both RPC and price requests. The in-app WebKit browser exposed this issue during real reads; default transports now bind the global fetch function explicitly.
 - `npm run check:brand`: all four vendored assets/tokens/guide match SHA-256 hashes at brand commit `dc734b0513d7a642bf2bc37f391115e942daa8c7`.
@@ -194,3 +194,19 @@ These are cropped browser captures from the fixture data only; browser profile c
 | Unread holdings/reference with detailed failures | [Unavailable reads](screenshots/pool-details-unread.jpg) |
 
 Opening dates, claimed-history-derived position Pool level and realized APR remain dependent on #4 and are omitted/unavailable. Native parsing rejects zero/incomplete market results; the browser deliberately retains explicit zero and per-field unknown values instead of manufacturing missing zeros. Pool yield remains an estimate for the whole pool, including when the position is out of range. No live credentialed Infura or refreshed RPC network matrix was run for #9; the latest prior matrix observation remains 11 ready and BSC partial/busy. The broader Safari/Firefox, physical mobile, assistive-technology and release accessibility matrix remains outstanding. No merge or deployment was performed.
+
+
+## Final PR #15 code review (2026-11-28)
+
+Reviewed the full pool-statistics/Details diff against the prototype base: retained v3/v4 pool identities and legacy snapshot handling, native network mappings and fee units, pool/position financial separation, market parsing and raw-stat cache keys, deduplication/pacing/queue limits, failure/stale/privacy boundaries, and dialog focus/scrolling/disclosures. No contract arithmetic changed.
+
+Fixed two request-boundary defects, each reproduced by a failing regression before the fix:
+
+- The 15-second timeout started only after queue admission, allowing a newly opened pool to wait behind many earlier requests. Its deadline now includes queue waiting. Expired queued reads do not start an API request, and prior stats retain their stale status and original fetch time.
+- The 1 MB guard checked `response.text()` only after buffering the complete body. Responses are now read as bounded byte streams and cancelled once the decoded-body byte count exceeds the limit. Oversized declared bodies also abort the request.
+
+Fresh cache reopening also starts in the ready state instead of briefly announcing its current figures as stale/loading. Error text remains redacted. All 66 tests, strict TypeScript/production build and pinned brand checks pass; no new dependency was added.
+
+WebKit follow-up used fictional fixtures on a separate localhost origin. Ready data loaded through the stream reader; reopening reused one market request with `aria-busy=false` and no stale wording. Expiry plus a failed read retained Volume/TVL/yield and the exact original fetched time. Partial TVL left both TVL/yield unavailable; dynamic v4 fees retained known Volume/TVL while suppressing yield. Escape returned focus to the Details trigger. At 320×480 with 200% text/dark appearance, the dialog measured 296×456, the body scrolled, the bottom action remained visible and there was no document horizontal overflow; opening the full yield explanation kept the action reachable.
+
+The public v3 and v4 probe pages both returned ready GeckoTerminal Volume/TVL responses directly in WebKit after the streaming change. No wallet, Infura key or RPC request was used. This extends the earlier Chrome evidence for those same public Ethereum pools; it does not guarantee indexing/CORS on every pool or network. Full Safari/Firefox application, physical-device and assistive-technology release checks remain outstanding, alongside the separate #4 history-dependent dates/returns/position Pool level. PR #15 and #7 remain unmerged; nothing was deployed.

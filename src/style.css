@@ -1,6 +1,7 @@
 * { box-sizing: border-box; }
 :root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--primaryText); background: var(--popover); font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
+html { scrollbar-gutter: stable; }
 body { margin: 0; min-width: 320px; }
 button, input, select { font: inherit; }
 button, a, select { -webkit-tap-highlight-color: transparent; }
@@ -12,7 +13,7 @@ button { border: 0; }
 p, h1, h2, h3 { margin: 0; }
 .app-shell { max-width: 688px; margin: 20px auto; padding: 0 20px; }
 .app-header { min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 8px 4px 16px; }
-.wordmark { display: inline-flex; align-items: center; gap: 9px; text-decoration: none; font: 600 23px "Avenir Next", Avenir, system-ui, sans-serif; letter-spacing: -.4px; }
+.wordmark { background: none; color: var(--primaryText); padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 9px; text-decoration: none; font: 600 23px "Avenir Next", Avenir, system-ui, sans-serif; letter-spacing: -.4px; }
 .wordmark img { object-fit: contain; filter: drop-shadow(0 1px 3px #153d4720); }
 .wallet-badge { font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--secondaryText); background: var(--control); border-radius: 20px; padding: 6px 10px; }
 .header-tools { margin-left: auto; display: flex; gap: 8px; }
@@ -183,3 +184,16 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .chain-statuses div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .chain-statuses span { overflow-wrap: anywhere; }
 @media (max-width: 360px) { .network-options { grid-template-columns: 1fr; } }
+
+.reserved { visibility: hidden; }
+.refresh-status { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--cardLine); border-radius: 12px; background: var(--control); color: var(--secondaryText); font-size: 12px; line-height: 1.6; }
+.refresh-status .progress-heading { min-height: 36px; }
+.refresh-status .progress-heading p { font-weight: 600; min-height: 3.2em; font-variant-numeric: tabular-nums; }
+.refresh-status .progress-heading span { font-weight: 400; white-space: nowrap; }
+.refresh-status .text-button { flex-shrink: 0; }
+.refresh-status.updating { border-color: var(--barToday); }
+.refresh-phase { min-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.refresh-status progress { display: block; width: 100%; height: 5px; margin: 6px 0 0; accent-color: var(--barToday); }
+.refreshing svg { animation: refresh-turn 1.2s linear infinite; }
+@keyframes refresh-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .refreshing svg { animation: none; } }

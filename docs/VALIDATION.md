@@ -1,10 +1,10 @@
 # Prototype validation
 
-Checked on 2026-11-15 and extended on 2026-11-16. Evidence below uses public chain samples and fictional demo screenshots. No personal Infura key, private wallet configuration, real portfolio screenshot or captured RPC payload is committed.
+Checked on 2026-11-15 and extended on 2026-11-16 and 2026-11-28. The browser persistence review below supersedes earlier memory-only key and portfolio behaviour; older live-read evidence is retained with its original scope. Evidence below uses public chain samples and fictional demo screenshots. No personal Infura key, private wallet configuration, real portfolio screenshot or captured RPC payload is committed.
 
 ## Deterministic checks
 
-- `npm test`: 44 passing tests (the previous 31 plus 13 network cases). Native parity cases cover uint256 subtraction/wraparound, high fee-growth accumulators and Q128 flooring, signed v4 packed ticks, pool IDs, holdings with token decimal scaling, quote orientation, lower-inclusive/upper-exclusive range boundaries, near-edge/full-range states, zero/dust and unavailable prices/reads.
+- `npm test`: 52 passing tests (31 original cases, 13 network cases and 8 browser-storage cases). Native parity cases cover uint256 subtraction/wraparound, high fee-growth accumulators and Q128 flooring, signed v4 packed ticks, pool IDs, holdings with token decimal scaling, quote orientation, lower-inclusive/upper-exclusive range boundaries, near-edge/full-range states, zero/dust and unavailable prices/reads.
 - Encoded RPC/Multicall fixtures exercise complete v3 + v4 loading at a fixed block, owner-origin v3 `collect` simulation, partial snapshots, failed fee/metadata/ownership reads, price fallback/cache, range shrinking without gaps, 120-window work bounds, saved checkpoints/reorg overlap, lagging nodes, corrupt/quota-limited storage, retries, cancellation and sanitized errors.
 - Browser-global fetch receiver regression covers both RPC and price requests. The in-app WebKit browser exposed this issue during real reads; default transports now bind the global fetch function explicitly.
 - `npm run check:brand`: all four vendored assets/tokens/guide match SHA-256 hashes at brand commit `dc734b0513d7a642bf2bc37f391115e942daa8c7`.
@@ -44,7 +44,7 @@ Screenshots contain fictional demo data and blank address/credential inputs:
 - PublicNode answered ordinary Ethereum reads but rejected historical logs with HTTP 403 and an archive/personal-token requirement. This is classified as access unavailable rather than an empty portfolio. It is not the selected UI public provider.
 - CoinGecko was restricted/unavailable in the live environment. DefiLlama supplied the sample prices. These services have independent availability, CORS, rate and coverage limits; missing prices leave USD unavailable and partial totals explicit.
 - Browser contract metadata comes from ERC-20 reads through the selected RPC, avoiding a separate metadata service or token-icon dependency. A failed decimals read never guesses 18.
-- Personal Infura credentials and a project's allowed-origin/archive configuration were not supplied for this run. The Infura input/path, memory-only key handling and redacted failure behaviour are implemented; a live credentialed Infura check remains a user-project configuration check before release.
+- Personal Infura credentials and a project's allowed-origin/archive configuration were not supplied for this run. The Infura input/path, browser-local key handling and redacted failure behaviour are implemented; a live credentialed Infura check remains a user-project configuration check before release.
 
 This is a local read-only multichain prototype. Saved portfolio history, transaction signing/Collect, production hosting, response security headers and a release are separate roadmap milestones.
 
@@ -110,3 +110,21 @@ After the exclusion, `npm run test:networks` passed (exit 0) on all 12 monitored
 ```
 
 `npm test` passes all 44 cases; build and the pinned brand check pass after this scope adjustment.
+
+
+## Refresh and browser persistence review (2026-11-28, PR #14)
+
+Settings now persist only in browser localStorage: wallet, provider, key, enabled networks, appearance, sorting/filter choice and live/demo mode. The last single-wallet financial snapshot is a separate validated cache, restored as stale with original chain blocks/timestamps and unknown amounts. Valid live settings start one RPC refresh on reload. The key has its own removable entry; it is plain text accessible to same-origin scripts and anyone with browser-profile access. Forget removes the entry immediately, including when Settings is then cancelled. No application server, account, proxy, synchronization or signing dependency was added. RPC and existing price/artwork requests still go directly to their configured providers.
+
+The interface reserves space for refresh status and the partial-total explanation. It shows the active phase, completed-network count, Pause and a progress bar. Financial values/cards remain unchanged during a refresh; accumulated chain results are committed together at completion or Pause, retaining failed chains as stale. The visible card's scroll offset is preserved even when new prices reorder the list. The logo focuses the portfolio and returns to the top without document navigation. Reduced motion disables refresh-icon rotation.
+
+Validation:
+
+- All 52 deterministic tests pass. Eight new storage cases cover settings/key persistence and separation, Forget, corrupt/blocked/quota-limited storage and truthful deletion errors, stale financial restore with original nulls/blocks/times, failed-refresh retention, wallet/network isolation, malformed financial caches, known-zero snapshots and offline demo restoration.
+- Strict TypeScript and the production Vite build pass. The pinned shared-brand hash check passes; assets/tokens are unchanged. No new dependency was added.
+- In-app WebKit checks use the maintained development-only `/tests/refresh.html` route, encoded Ethereum/Base RPC and price responses, a fictional wallet and `fictional-project-key`. These responses do not contact a real Infura project. The fixture is excluded from the production bundle.
+- Reload restored the portfolio as stale before automatic fixture refresh and retained provider/key, theme and fee sorting. Logo clicks retained the portfolio and configuration. Forget followed by Cancel and reload did not restore the key or start Infura requests; selecting public RPC remained usable.
+- During delayed refresh, displayed financial values stayed unchanged; updated prices appeared at completion and reordered cards. At 320px, the tracked visible card retained exactly the same vertical offset before/after that reorder. The idle and busy status container heights both measured 87.3984375 CSS pixels with the standard text size; the document had no horizontal overflow. Light/dark states were inspected.
+- Pause kept existing cards and explicit stale/partial labels. With Base forced to fail, Ethereum advanced to a new fixture block while Base retained its original block/data as stale; totals stayed partial and the provider notice remained redacted.
+
+This follow-up did not repeat the public 12-network scan or funded Ethereum integration run; their observed results above are historical. A live credentialed Infura check and the broader browser/screen-reader/contrast release matrix remain outstanding. The cache is a last view for one wallet; saved-wallet management, history, Collect and production publishing remain separate milestones.

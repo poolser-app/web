@@ -239,3 +239,23 @@ test('Blast is excluded from monitoring and saved selections retain other networ
   await assert.rejects(loadNetworks({ ...options(), networkIds: [1, 81457], publicRPC: true, key: '', fetcher: async () => { requests++; throw new Error(); } }), /Select at least/);
   assert.equal(requests, 0);
 });
+
+test('aggregate timestamps reflect retained chain data, never failed refresh attempts', async () => {
+  const base = { ...options(), networkIds: [1, 8453], publicRPC: true, key: '' };
+  const fixtures = new Map([1, 8453].map(id => [id, fixture({ chain: networkById(id) })]));
+  const first = await loadNetworks({ ...base, fetcher: matrixFetcher(fixtures) });
+  const previous: Snapshot = { ...first, updatedAt: 2000, chains: first.chains!.map((s, i) => ({ ...s, updatedAt: 1000 + i * 1000 })) };
+  const denied: typeof fetch = async () => Response.json({ error: { code: 1, message: 'access denied' } });
+  const failed = await loadNetworks({ ...base, previous, fetcher: denied });
+  assert.equal(failed.updatedAt, 2000);
+  assert.deepEqual(failed.chains!.map(s => s.updatedAt), [1000, 2000]);
+  const unknown = await loadNetworks({ ...base, fetcher: denied });
+  assert.equal(unknown.updatedAt, 0);
+  assert.equal(totals(unknown, 'valueUSD').value, null);
+  const mixed = await loadNetworks({ ...base, previous, fetcher: async (input, init) => String(input) === endpoint(8453) ? denied(input, init) : matrixFetcher(fixtures)(input, init) });
+  assert.equal(mixed.updatedAt, mixed.chains![0].updatedAt);
+  assert.equal(mixed.chains![1].updatedAt, 2000);
+  const cancelled = new AbortController(); cancelled.abort();
+  const paused = await loadNetworks({ ...base, previous, signal: cancelled.signal, fetcher: denied });
+  assert.equal(paused.updatedAt, 2000);
+});

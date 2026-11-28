@@ -4,7 +4,7 @@ Checked on 2026-11-15 and extended on 2026-11-16 and 2026-11-28. The browser per
 
 ## Deterministic checks
 
-- `npm test`: 52 passing tests (31 original cases, 13 network cases and 8 browser-storage cases). Native parity cases cover uint256 subtraction/wraparound, high fee-growth accumulators and Q128 flooring, signed v4 packed ticks, pool IDs, holdings with token decimal scaling, quote orientation, lower-inclusive/upper-exclusive range boundaries, near-edge/full-range states, zero/dust and unavailable prices/reads.
+- `npm test`: 53 passing tests (31 original cases, 14 network cases and 8 browser-storage cases). Native parity cases cover uint256 subtraction/wraparound, high fee-growth accumulators and Q128 flooring, signed v4 packed ticks, pool IDs, holdings with token decimal scaling, quote orientation, lower-inclusive/upper-exclusive range boundaries, near-edge/full-range states, zero/dust and unavailable prices/reads.
 - Encoded RPC/Multicall fixtures exercise complete v3 + v4 loading at a fixed block, owner-origin v3 `collect` simulation, partial snapshots, failed fee/metadata/ownership reads, price fallback/cache, range shrinking without gaps, 120-window work bounds, saved checkpoints/reorg overlap, lagging nodes, corrupt/quota-limited storage, retries, cancellation and sanitized errors.
 - Browser-global fetch receiver regression covers both RPC and price requests. The in-app WebKit browser exposed this issue during real reads; default transports now bind the global fetch function explicitly.
 - `npm run check:brand`: all four vendored assets/tokens/guide match SHA-256 hashes at brand commit `dc734b0513d7a642bf2bc37f391115e942daa8c7`.
@@ -142,3 +142,26 @@ In-app WebKit fixture checks verified automatic hiding, keyboard dismissal, focu
 The success status now uses one content-sized row with a check glyph and ×, instead of a card-width surface, repeated RPC explanation and reserved idle progress space. It uses the existing strong/onStrong token pair: petrol/white in light appearance and ice/petrol in dark. Foreground/background contrast computes to 11.73:1 and 10.46:1 respectively; shared tokens/artwork are unchanged.
 
 WebKit fictional-fixture review checked light desktop and dark 320px active/completed states. Success measured approximately 223 × 58 CSS pixels; its close target stayed 44 × 44. Active mobile status fit between x=16 and x=304 without horizontal overflow, with phase, network count and Pause still available. Keyboard close and five-second auto-hide passed again, and the summary's vertical offset did not change when the status disappeared. TypeScript/production build and pinned brand checks pass. No financial/storage/transport logic changed.
+
+
+## Final PR #14 review (2026-11-28)
+
+Reviewed the complete stacked diff against prototype commit `d10fe4c6484d7e7422f73f3b652b2f7847aaac48`: native configuration/capabilities, chain-specific fixed-block loading, ownership/discovery, shared pacing/cancellation, price/native mappings, persisted settings/key/snapshot validation, UI lifecycle and the test/build/guidance changes. Rechecked 208 native configuration fields across all 16 reference networks against native `215682391bcacc9ccb55f2e051bddd608512b42f`; they match. Browser monitoring continues to exclude Blast and disable the three undeployed configurations.
+
+Fixed two freshness/persistence presentation defects found in review:
+
+- Aggregate `updatedAt` used the refresh-attempt clock even when all chain data stayed stale. It now follows the newest actual chain snapshot timestamp; failed/paused attempts retain the original time. With no chain snapshot, the footer shows No portfolio data available instead of a misleading new update time or epoch date. The added regression test failed before the fix and covers all-failed first loads, all-stale baselines, mixed outcomes and cancellation.
+- Pause claimed progress was saved even when browser storage could reject writes. Pause now confirms only that work stopped; existing storage/scan warnings describe whether persistence succeeded.
+
+All 53 deterministic tests, strict TypeScript/production build and pinned brand hashes pass. WebKit's fictional refresh fixture now includes Reset with unavailable RPC: all-failed initial reads showed unavailable USD dashes and no available-data timestamp; Pause kept the prior data timestamp and stale cards. No personal Infura project was accessed.
+
+A fresh public network run returned 11 ready networks and BSC partial. BSC returned the same incomplete ownership state on an isolated repeat; a further direct probe received the sanitized RPC busy/rate-limit error after built-in retries. The matrix correctly exited nonzero, kept BSC unknown/partial and did not manufacture zero balances. This is observed public-provider availability, not evidence that funded positions or historical logs work on every chain. Earlier 12/12 observations above remain historical.
+
+
+The fresh funded Ethereum check also passed with the public provider, using on-chain sample owners and memory-only discovery storage:
+
+```json
+{"status":"passed","block":"26513824","v3ReferencePositions":3,"v4Positions":1,"complete":true,"positionsWithUSD":1,"priceWarnings":1}
+```
+
+This confirms the actual v3 collect simulation and funded v4 discovery/state/fee path for that sample. It does not replace a project's own Infura/origin check or the broader release browser/accessibility matrix. PR #14 and issue #2 remain open; nothing was merged or deployed.

@@ -204,7 +204,7 @@ export default function App() {
         update: next => { if (running.current === controller) setCompleted(next.chains?.filter(s => s.status !== 'loading').length ?? 0); } });
       if (running.current === controller) {
         commitSnapshot(loaded); setProgress(null);
-        setMessage(controller.signal.aborted ? 'Refresh paused · progress saved' : '');
+        setMessage(controller.signal.aborted ? 'Refresh paused' : '');
       }
     } catch (failure) {
       if (running.current === controller) {
@@ -263,7 +263,7 @@ export default function App() {
         {storageNotice && <p className="field-note" role="status">{storageNotice}</p>}
       </>}
     </main>
-    <footer className="app-footer"><span className={snapshot && !snapshot.complete ? 'stale' : ''}><i aria-hidden="true"/>{busy ? 'Updating…' : snapshot?.demo ? 'Fictional data · not connected' : snapshot ? `Last available update ${new Date(snapshot.updatedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}${!snapshot.complete ? ' · incomplete' : ''}` : 'Not updated yet'}</span><a href="https://github.com/poolser-app/web" target="_blank" rel="noopener noreferrer">Source ↗</a></footer>
+    <footer className="app-footer"><span className={snapshot && !snapshot.complete ? 'stale' : ''}><i aria-hidden="true"/>{busy ? 'Updating…' : snapshot?.demo ? 'Fictional data · not connected' : snapshot && snapshot.updatedAt > 0 ? `Last available update ${new Date(snapshot.updatedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}${!snapshot.complete ? ' · incomplete' : ''}` : snapshot ? 'No portfolio data available' : 'Not updated yet'}</span><a href="https://github.com/poolser-app/web" target="_blank" rel="noopener noreferrer">Source ↗</a></footer>
     <p className="prototype-note">Read-only prototype<span>Independent of Uniswap Labs and the Uniswap Protocol.</span></p>
     {settingsOpen && <Modal title="Settings" onClose={closeSettings}>{connection}</Modal>}
   </div>;

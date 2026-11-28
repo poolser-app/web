@@ -19,7 +19,7 @@ export async function loadNetworks(options: {
     const old = previous?.chains?.find(s => s.chainId === chainId);
     return { chainId, block: old?.block ?? null, updatedAt: old?.updatedAt ?? null, positions: old?.positions ?? [], warnings: [], status: 'loading', complete: false };
   });
-  const snapshot = (): Snapshot => ({ wallet: options.wallet, block: '', updatedAt: Date.now(), positions: states.flatMap(s => s.positions),
+  const snapshot = (): Snapshot => ({ wallet: options.wallet, block: '', updatedAt: Math.max(0, ...states.map(s => s.updatedAt ?? 0)), positions: states.flatMap(s => s.positions),
     complete: states.every(s => s.status === 'ready' && s.complete), warnings: states.flatMap(s => s.warnings.map(w => `${networkById(s.chainId).name}: ${w}`)), chains: states.map(s => ({ ...s })) });
   const publish = () => options.update(snapshot());
   publish();
@@ -42,7 +42,7 @@ export async function loadNetworks(options: {
         ? retain(['Refresh incomplete. Showing the previous snapshot; values may have changed.', ...new Set([...result.warnings, ...result.positions.flatMap(p => p.errors)])])
         : { chainId: network.id, block: result.block, updatedAt: result.updatedAt, positions: result.positions, complete: result.complete, status: result.complete ? 'ready' : 'partial', warnings: result.warnings };
     } catch (error) {
-      const warning = options.signal.aborted ? 'Refresh paused. Refresh to resume saved discovery.' : error instanceof RpcError ? error.message : 'Network reads failed. Refresh to retry.';
+      const warning = options.signal.aborted ? 'Refresh paused. Refresh to continue discovery.' : error instanceof RpcError ? error.message : 'Network reads failed. Refresh to retry.';
       const current = states[index];
       states[index] = current.updatedAt === null || old?.updatedAt ? retain([warning]) : { ...current, status: 'stale', complete: false, warnings: [...current.warnings, warning] };
     }

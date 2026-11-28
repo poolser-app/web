@@ -1,10 +1,10 @@
 # Prototype validation
 
-Checked on 2026-11-15. Evidence below uses public chain samples and fictional demo screenshots. No personal Infura key, private wallet configuration, real portfolio screenshot or captured RPC payload is committed.
+Checked on 2026-11-15 and extended on 2026-11-16 and 2026-11-28. The browser persistence review below supersedes earlier memory-only key and portfolio behaviour; older live-read evidence is retained with its original scope. Evidence below uses public chain samples and fictional demo screenshots. No personal Infura key, private wallet configuration, real portfolio screenshot or captured RPC payload is committed.
 
 ## Deterministic checks
 
-- `npm test`: 31 passing tests. Native parity cases cover uint256 subtraction/wraparound, high fee-growth accumulators and Q128 flooring, signed v4 packed ticks, pool IDs, holdings with token decimal scaling, quote orientation, lower-inclusive/upper-exclusive range boundaries, near-edge/full-range states, zero/dust and unavailable prices/reads.
+- `npm test`: 53 passing tests (31 original cases, 14 network cases and 8 browser-storage cases). Native parity cases cover uint256 subtraction/wraparound, high fee-growth accumulators and Q128 flooring, signed v4 packed ticks, pool IDs, holdings with token decimal scaling, quote orientation, lower-inclusive/upper-exclusive range boundaries, near-edge/full-range states, zero/dust and unavailable prices/reads.
 - Encoded RPC/Multicall fixtures exercise complete v3 + v4 loading at a fixed block, owner-origin v3 `collect` simulation, partial snapshots, failed fee/metadata/ownership reads, price fallback/cache, range shrinking without gaps, 120-window work bounds, saved checkpoints/reorg overlap, lagging nodes, corrupt/quota-limited storage, retries, cancellation and sanitized errors.
 - Browser-global fetch receiver regression covers both RPC and price requests. The in-app WebKit browser exposed this issue during real reads; default transports now bind the global fetch function explicitly.
 - `npm run check:brand`: all four vendored assets/tokens/guide match SHA-256 hashes at brand commit `dc734b0513d7a642bf2bc37f391115e942daa8c7`.
@@ -44,9 +44,9 @@ Screenshots contain fictional demo data and blank address/credential inputs:
 - PublicNode answered ordinary Ethereum reads but rejected historical logs with HTTP 403 and an archive/personal-token requirement. This is classified as access unavailable rather than an empty portfolio. It is not the selected UI public provider.
 - CoinGecko was restricted/unavailable in the live environment. DefiLlama supplied the sample prices. These services have independent availability, CORS, rate and coverage limits; missing prices leave USD unavailable and partial totals explicit.
 - Browser contract metadata comes from ERC-20 reads through the selected RPC, avoiding a separate metadata service or token-icon dependency. A failed decimals read never guesses 18.
-- Personal Infura credentials and a project's allowed-origin/archive configuration were not supplied for this run. The Infura input/path, memory-only key handling and redacted failure behaviour are implemented; a live credentialed Infura check remains a user-project configuration check before release.
+- Personal Infura credentials and a project's allowed-origin/archive configuration were not supplied for this run. The Infura input/path, browser-local key handling and redacted failure behaviour are implemented; a live credentialed Infura check remains a user-project configuration check before release.
 
-This is a local read-only Ethereum prototype. Multichain support, saved portfolio history, transaction signing/Collect, production hosting, response security headers and a release are separate roadmap milestones.
+This is a local read-only multichain prototype. Saved portfolio history, transaction signing/Collect, production hosting, response security headers and a release are separate roadmap milestones.
 
 ## First native-parity task (#8)
 
@@ -59,4 +59,109 @@ WebKit loaded all three real public artwork sources into decoded images through 
 - [Enlarged text](screenshots/presentation-large-text.jpg)
 - [Dark edge cases](screenshots/presentation-edge-dark.jpg)
 
-Remaining networks, saved wallets/list controls, full Details/pool stats, history/returns, motion, runtime controls and Collect are tracked explicitly in the [parity checklist](NATIVE_PARITY.md).
+Remaining saved wallets/list controls, full Details/pool stats, history/returns, motion, runtime controls and Collect are tracked explicitly in the [parity checklist](NATIVE_PARITY.md).
+
+
+## Supported networks (#2)
+
+Reference: native `215682391bcacc9ccb55f2e051bddd608512b42f`, including ChainConfig, both position loaders, price/native-symbol mappings, artwork and tests. See the maintained [capability/provider matrix](NETWORKS.md).
+
+- 44 deterministic tests pass, preserving all prior 31. New cases exercise every supported chain at its own fixed block, v3-only exclusions, unsupported deployments, wrong-chain rejection before ownership/discovery, enabled-network validation/storage failure, global serial credit spacing/retries/cancellation, identical NFT IDs across wallet/chain/version, chain-isolated pause/resume cursors, stale snapshot retention/recovery, failed ownership, zero versus unknown, native-symbol/wrapper/platform mapping and ZKsync Multicall splitting/single-read fallback.
+- `npm run build` passes TypeScript and production bundling. `npm run check:brand` verifies the unchanged locally pinned shared identity. The network fixture remains development-only in `/tests/presentation.html#networks` and is excluded from the production build.
+- The existing `npm run test:live` public Ethereum integration check also passed after the network changes, with three funded v3 reference positions and one fully discovered v4 position:
+
+```json
+{"status":"passed","block":"26425756","v3ReferencePositions":3,"v4Positions":1,"complete":true,"positionsWithUSD":1,"priceWarnings":1}
+```
+
+- `npm run test:networks` uses configured public RPCs with a fictional nonzero address, no key and no saved wallet configuration. The initial full-native run completed fixed-block ownership reads with known-zero results on 12 chains; Blast was unavailable. The command intentionally exited nonzero for incomplete provider coverage. No wallet, credential, raw RPC response or portfolio capture is stored by this check.
+
+Sanitized observed blocks from that run:
+
+| Network | Block | Status |
+| --- | ---: | --- |
+| Ethereum | 26425711 | ready |
+| Base | 58095734 | ready |
+| Arbitrum | 524668404 | ready |
+| Optimism | 159605372 | ready |
+| Polygon | 97402703 | ready |
+| Blast | unavailable | unavailable |
+| Avalanche | 100453364 | ready |
+| Celo | 82908765 | ready |
+| ZKsync | 72967046 | ready |
+| BSC | 133877446 | ready |
+| MegaETH | 32012513 | ready |
+| Monad | 122666015 | ready |
+| Unichain | 64061165 | ready |
+
+Blast dRPC answered `eth_chainId` (81457) but rejected `eth_blockNumber`. The official/public alternatives checked in this environment were unavailable or denied access. BSC failed transiently in the first run and passed on repeat; this is why capability and provider availability remain separate. These live checks validate connections/deployed ownership reads, not funded positions and historical-log coverage on every chain; encoded funded-position/discovery fixtures cover the complete matrix. No live Infura project was used.
+
+Browser QA used native browser controls against the local Vite server in Dia and Chrome. Base/ZKsync completed independently at blocks 58094922/72967008. A Chrome read of Ethereum, Base, Blast and BSC preserved an explicit Blast unavailable notice and partial/unknown totals while the other chains completed. An empty network selection was rejected; unsupported deployments were disabled and labelled. Reload retained enabled networks and the fictional wallet, cleared a fictional unsubmitted key, and did not retain portfolio data. Settings Cancel/Escape restored network edits. The fictional mixed ready/stale/unavailable fixture showed the original chain block/time, partial totals and stale card captions/accessibility names. Light/dark and a 375px iPhone SE viewport with 200% financial text were inspected; stale captions wrapped without losing their labels or amounts. A broader browser/screen-reader/contrast matrix remains part of release acceptance (#6); no such full-matrix claim is made here.
+
+
+### Blast scope adjustment
+
+Blast is excluded from browser monitoring by product scope. Its native deployment configuration remains reference-only; it is absent from Settings and the live matrix, and aggregate requests reject a selection containing it before any RPC reads. Saved mixed selections drop Blast with a notice and retain valid remaining networks; a Blast-only or corrupt selection falls back visibly to Ethereum for review. The regression fixture covers migration, validation and zero requests for an excluded selection. The maintained monitoring matrix now contains 12 networks; the earlier 13-network failure evidence above is historical.
+
+After the exclusion, `npm run test:networks` passed (exit 0) on all 12 monitored networks with the fictional address: Ethereum at block 26425970, Base 58111297, Arbitrum 524678922, Optimism 159606929, Polygon 97404778, Avalanche 100456674, Celo 82911876, ZKsync 72967872, BSC 133884371, MegaETH 32015625, Monad 122676259 and Unichain 64064277. The sanitized aggregate result was:
+
+```json
+{"complete":true,"ready":12,"unavailable":0,"walletStored":false,"credentialsUsed":false}
+```
+
+`npm test` passes all 44 cases; build and the pinned brand check pass after this scope adjustment.
+
+
+## Refresh and browser persistence review (2026-11-28, PR #14)
+
+Settings now persist only in browser localStorage: wallet, provider, key, enabled networks, appearance, sorting/filter choice and live/demo mode. The last single-wallet financial snapshot is a separate validated cache, restored as stale with original chain blocks/timestamps and unknown amounts. Valid live settings start one RPC refresh on reload. The key has its own removable entry; it is plain text accessible to same-origin scripts and anyone with browser-profile access. Forget removes the entry immediately, including when Settings is then cancelled. No application server, account, proxy, synchronization or signing dependency was added. RPC and existing price/artwork requests still go directly to their configured providers.
+
+The interface reserves space for refresh status and the partial-total explanation. It shows the active phase, completed-network count, Pause and a progress bar. Financial values/cards remain unchanged during a refresh; accumulated chain results are committed together at completion or Pause, retaining failed chains as stale. The visible card's scroll offset is preserved even when new prices reorder the list. The logo focuses the portfolio and returns to the top without document navigation. Reduced motion disables refresh-icon rotation.
+
+Validation:
+
+- All 52 deterministic tests pass. Eight new storage cases cover settings/key persistence and separation, Forget, corrupt/blocked/quota-limited storage and truthful deletion errors, stale financial restore with original nulls/blocks/times, failed-refresh retention, wallet/network isolation, malformed financial caches, known-zero snapshots and offline demo restoration.
+- Strict TypeScript and the production Vite build pass. The pinned shared-brand hash check passes; assets/tokens are unchanged. No new dependency was added.
+- In-app WebKit checks use the maintained development-only `/tests/refresh.html` route, encoded Ethereum/Base RPC and price responses, a fictional wallet and `fictional-project-key`. These responses do not contact a real Infura project. The fixture is excluded from the production bundle.
+- Reload restored the portfolio as stale before automatic fixture refresh and retained provider/key, theme and fee sorting. Logo clicks retained the portfolio and configuration. Forget followed by Cancel and reload did not restore the key or start Infura requests; selecting public RPC remained usable.
+- During delayed refresh, displayed financial values stayed unchanged; updated prices appeared at completion and reordered cards. At 320px, the tracked visible card retained exactly the same vertical offset before/after that reorder. The idle and busy status container heights both measured 87.3984375 CSS pixels with the standard text size; the document had no horizontal overflow. Light/dark states were inspected.
+- Pause kept existing cards and explicit stale/partial labels. With Base forced to fail, Ethereum advanced to a new fixture block while Base retained its original block/data as stale; totals stayed partial and the provider notice remained redacted.
+
+This follow-up did not repeat the public 12-network scan or funded Ethereum integration run; their observed results above are historical. A live credentialed Infura check and the broader browser/screen-reader/contrast release matrix remain outstanding. The cache is a last view for one wallet; saved-wallet management, history, Collect and production publishing remain separate milestones.
+
+
+### Dismissible refresh status
+
+The later PR #14 UI review replaces the reserved top status with a floating bottom status outside document flow. Completed live refreshes auto-hide after five seconds; × dismisses immediately and returns focus to Refresh. Keyboard focus inside the status suspends the timer. New refreshes show progress again; partial/stale/paused status stays until dismissed, and independent read notices remain visible in the portfolio.
+
+In-app WebKit fixture checks verified automatic hiding, keyboard dismissal, focus return, timer suspension beyond five seconds and reappearance on the next refresh. The summary stayed at exactly the same vertical offset before/after auto-hide. At 320px the status stayed inside the viewport (12px to 308px) with no horizontal overflow. A forced Base failure remained visible beyond five seconds, and dismissing its status left the redacted provider warning and stale chain data visible. Production TypeScript/build and pinned brand checks pass; no data transport or financial logic changed.
+
+
+### Compact status visual review
+
+The success status now uses one content-sized row with a check glyph and ×, instead of a card-width surface, repeated RPC explanation and reserved idle progress space. It uses the existing strong/onStrong token pair: petrol/white in light appearance and ice/petrol in dark. Foreground/background contrast computes to 11.73:1 and 10.46:1 respectively; shared tokens/artwork are unchanged.
+
+WebKit fictional-fixture review checked light desktop and dark 320px active/completed states. Success measured approximately 223 × 58 CSS pixels; its close target stayed 44 × 44. Active mobile status fit between x=16 and x=304 without horizontal overflow, with phase, network count and Pause still available. Keyboard close and five-second auto-hide passed again, and the summary's vertical offset did not change when the status disappeared. TypeScript/production build and pinned brand checks pass. No financial/storage/transport logic changed.
+
+
+## Final PR #14 review (2026-11-28)
+
+Reviewed the complete stacked diff against prototype commit `d10fe4c6484d7e7422f73f3b652b2f7847aaac48`: native configuration/capabilities, chain-specific fixed-block loading, ownership/discovery, shared pacing/cancellation, price/native mappings, persisted settings/key/snapshot validation, UI lifecycle and the test/build/guidance changes. Rechecked 208 native configuration fields across all 16 reference networks against native `215682391bcacc9ccb55f2e051bddd608512b42f`; they match. Browser monitoring continues to exclude Blast and disable the three undeployed configurations.
+
+Fixed two freshness/persistence presentation defects found in review:
+
+- Aggregate `updatedAt` used the refresh-attempt clock even when all chain data stayed stale. It now follows the newest actual chain snapshot timestamp; failed/paused attempts retain the original time. With no chain snapshot, the footer shows No portfolio data available instead of a misleading new update time or epoch date. The added regression test failed before the fix and covers all-failed first loads, all-stale baselines, mixed outcomes and cancellation.
+- Pause claimed progress was saved even when browser storage could reject writes. Pause now confirms only that work stopped; existing storage/scan warnings describe whether persistence succeeded.
+
+All 53 deterministic tests, strict TypeScript/production build and pinned brand hashes pass. WebKit's fictional refresh fixture now includes Reset with unavailable RPC: all-failed initial reads showed unavailable USD dashes and no available-data timestamp; Pause kept the prior data timestamp and stale cards. No personal Infura project was accessed.
+
+A fresh public network run returned 11 ready networks and BSC partial. BSC returned the same incomplete ownership state on an isolated repeat; a further direct probe received the sanitized RPC busy/rate-limit error after built-in retries. The matrix correctly exited nonzero, kept BSC unknown/partial and did not manufacture zero balances. This is observed public-provider availability, not evidence that funded positions or historical logs work on every chain. Earlier 12/12 observations above remain historical.
+
+
+The fresh funded Ethereum check also passed with the public provider, using on-chain sample owners and memory-only discovery storage:
+
+```json
+{"status":"passed","block":"26513824","v3ReferencePositions":3,"v4Positions":1,"complete":true,"positionsWithUSD":1,"priceWarnings":1}
+```
+
+This confirms the actual v3 collect simulation and funded v4 discovery/state/fee path for that sample. It does not replace a project's own Infura/origin check or the broader release browser/accessibility matrix. PR #14 and issue #2 remain open; nothing was merged or deployed.

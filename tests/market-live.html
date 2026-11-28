@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"/><title>Public pool browser check</title><style>body{font:16px system-ui;margin:24px}button{padding:12px}pre{white-space:pre-wrap}</style></head><body><h1>Public pool browser check</h1><p>Public Ethereum USDC/WETH v3 and v4 pools only. No wallet, provider key or RPC request.</p><button id="read">Read public pool market data</button><button id="read-v4">Read public v4 PoolKey hash</button><pre id="result" role="status">Not started</pre><script type="module">
+import {PoolStatsCache,poolYield} from '/src/poolStats.ts';
+const cache = new PoolStatsCache();
+async function read(version,pool){document.querySelector('#result').textContent='Loading';const result=await cache.load({chainId:1,version,pool});document.querySelector('#result').textContent=JSON.stringify({version,...result,estimatedPoolYield:poolYield(result.stats,500)},null,2);}
+document.querySelector('#read').onclick=()=>read(3,'0x88e6A0c2dDD26FEEb64F039a2c41296FcB3f5640');
+// ETH/USDC, fee 500, tick spacing 10, zero hooks: full keccak256-encoded PoolKey.
+document.querySelector('#read-v4').onclick=()=>read(4,'0x21c67e77068de97969ba93d4aab21826d33ca12bb9f565d8496e8fda8a82ca27');
+</script></body></html>

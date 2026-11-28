@@ -202,3 +202,48 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .refreshing svg { animation: refresh-turn 1.2s linear infinite; }
 @keyframes refresh-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .refreshing svg { animation: none; } }
+
+.position-dialog { width: min(360px, calc(100vw - 32px)); max-width: calc(100vw - 24px); max-height: min(640px, calc(100dvh - 32px)); padding: 0; overflow: hidden; }
+.position-dialog[open] { display: flex; flex-direction: column; }
+.position-dialog .dialog-header { padding: 10px 16px 4px; margin: 0; flex-shrink: 0; }
+.position-dialog .dialog-header h2 { font-size: 1rem; }
+.position-dialog .dialog-header button { font-size: .75rem; min-width: 44px; min-height: 44px; padding: 6px; color: var(--fees); }
+.details-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 8px 16px 16px; display: grid; gap: 16px; }
+.details-body h3 { font-size: .75rem; font-weight: 600; color: var(--secondaryText); margin-bottom: 8px; }
+.details-body .balance-tiles { gap: 8px; }
+.details-body .balance-tiles > div { min-width: min(7rem, 100%); background: var(--control); padding: 12px; }
+.details-body .balance-tiles span { font-size: .75rem; overflow-wrap: anywhere; }
+.details-body .balance-tiles strong { font-size: 1.125rem; white-space: nowrap; overflow-x: auto; overflow-wrap: normal; }
+.details-body dl, .details-body dl > div, .details-body .read-errors { margin: 0; }
+.details-body dl { font-size: .75rem; }
+.details-body .read-errors { font-size: .75rem; overflow-wrap: anywhere; }
+.pool-metrics { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; }
+.pool-metric { flex: 1; min-width: min(5.5rem, 100%); }
+.pool-metric summary { font-size: .75rem; color: var(--secondaryText); min-height: 44px; display: flex; align-items: center; gap: 4px; list-style: none; }
+.pool-metric summary::-webkit-details-marker { display: none; }
+.pool-metric summary svg { width: .75rem; height: .75rem; flex-shrink: 0; }
+.pool-metric strong { display: block; font: 600 1rem "Avenir Next", Avenir, system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pool-metric:has(details[open]) { flex-basis: 100%; }
+.pool-metric details p { font-size: .875rem; line-height: 1.6; margin-bottom: 8px; }
+.pool-data-note { font-size: .75rem; line-height: 1.6; color: var(--secondaryText); overflow-wrap: anywhere; }
+.pool-data-note:empty { display: none; }
+.pool-data-note span { display: block; }
+.pool-market .pool-data-note { margin-top: 12px; }
+.details-action { flex-shrink: 0; border-top: 1px solid var(--hairline); padding: 12px 16px; }
+.details-action .uniswap-link { margin: 0; font-size: .8125rem; white-space: normal; min-height: 44px; }
+@media (max-width: 480px) {
+  .position-dialog { width: calc(100vw - 24px); max-height: calc(100dvh - 24px); min-height: min(70dvh, 640px); border-radius: 20px; }
+  .position-dialog .dialog-header { padding: 12px 20px 4px; }
+  .position-dialog .dialog-header h2 { font-size: 1.125rem; }
+  .position-dialog .dialog-header button { font-size: .875rem; }
+  .details-body { padding: 12px 20px 24px; gap: 24px; }
+  .details-body h3 { font-size: 1rem; margin-bottom: 12px; color: var(--primaryText); }
+  .details-body .balance-tiles { gap: 12px; }
+  .details-body .balance-tiles > div { padding: 16px; border-radius: 16px; }
+  .details-body .balance-tiles span, .details-body dl { font-size: .875rem; }
+  .details-body .balance-tiles strong { font-size: 1.5rem; }
+  .pool-metric strong { font-size: 1.125rem; }
+  .pool-metric summary, .pool-data-note, .details-body .read-errors { font-size: .875rem; }
+  .details-action { padding: 12px 20px max(12px, env(safe-area-inset-bottom)); }
+  .details-action .uniswap-link { font-size: 1rem; }
+}

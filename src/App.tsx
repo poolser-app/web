@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { getAddress, isAddress } from 'viem';
-import { feeTier, formatPrice, priceLabelCenter, range, tokenAmount, unclaimedLabel, usd } from './math.ts';
+import { compactUSD, positionURL, feeTier, formatPrice, priceLabelCenter, range, tokenAmount, unclaimedLabel, usd } from './math.ts';
 import { totals } from './portfolio.ts';
 import { RequestBudget, RpcError } from './rpc.ts';
 import { loadNetworks, positionKey } from './monitor.ts';
@@ -10,6 +10,8 @@ import { scanKey } from './discovery.ts';
 import { readBrowserState, saveApiKey, savePreferences, saveSnapshot, validApiKey } from './storage.ts';
 import type { Preferences } from './storage.ts';
 import { priceAddress } from './prices.ts';
+import { poolStats, poolStatsTTL, poolYield } from './poolStats.ts';
+import type { PoolResult } from './poolStats.ts';
 import { demoSnapshot } from './demo.ts';
 import { NetworkAvatar, TokenAvatar } from './Avatar.tsx';
 import { applyTheme } from './theme.ts';
@@ -25,11 +27,20 @@ function Icon({ name }: { name: 'refresh' | 'settings' | 'info' | 'chevron' | 'c
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{name === 'refresh' ? <><path d="M19 8a8 8 0 1 0 1 7M19 3v5h-5"/></> : name === 'settings' ? <><path d="M3 6h7m4 0h7M3 12h2m4 0h12M3 18h11m4 0h3"/><circle cx="12" cy="6" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></> : name === 'info' ? <><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/></> : name === 'check' ? <path d="m5 12 4 4L19 6"/> : <path d="m6 9 6 6 6-6"/>}</svg>;
 }
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function Modal({ title, onClose, children, className }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = title === 'Settings' ? 'settings-title' : 'details-title';
-  useEffect(() => { const node = dialog.current; node?.showModal(); return () => node?.close(); }, []);
-  return <dialog ref={dialog} aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }}>
+  useEffect(() => {
+    const node = dialog.current, opener = document.activeElement;
+    node?.showModal();
+    return () => { node?.close(); if (opener instanceof HTMLElement) opener.focus({ preventScroll: true }); };
+  }, []);
+  return <dialog className={className} ref={dialog} aria-labelledby={titleId} onKeyDown={event => {
+    if (event.key !== 'Tab') return;
+    const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), summary, [tabindex="0"]')).filter(node => node.getClientRects().length);
+    const target = event.shiftKey ? controls.at(-1) : controls[0];
+    if (document.activeElement === (event.shiftKey ? controls[0] : controls.at(-1))) { event.preventDefault(); target?.focus(); }
+  }} onCancel={event => { event.preventDefault(); onClose(); }}>
     <header className="dialog-header"><h2 id={titleId}>{title}</h2><button className="text-button" onClick={onClose}>{title === 'Settings' ? 'Cancel' : 'Done'}</button></header>{children}
   </dialog>;
 }
@@ -44,7 +55,7 @@ function Crest() {
 
 function HelpMetric({ label, explanation }: { label: string; explanation: string }) {
   const [open, setOpen] = useState(false);
-  return <><button className="metric" aria-label={`${label}: unavailable. Show explanation`} onClick={() => setOpen(true)}><span>{label} <Icon name="info"/></span><strong>—</strong></button>{open && <Modal title={label} onClose={() => setOpen(false)}><p className="explanation">{explanation}</p></Modal>}</>;
+  return <><button className="metric" aria-label={`${label}: unavailable. Show explanation`} onClick={event => { event.currentTarget.focus({ preventScroll: true }); setOpen(true); }}><span>{label} <Icon name="info"/></span><strong>—</strong></button>{open && <Modal title={label} onClose={() => setOpen(false)}><p className="explanation">{explanation}</p></Modal>}</>;
 }
 
 export function PositionCard({ position: p, demo, stale = false }: { position: Position; demo?: boolean; stale?: boolean }) {
@@ -82,10 +93,57 @@ export function PositionCard({ position: p, demo, stale = false }: { position: P
     <div className="range-bounds"><span>Min <strong>{formatPrice(r.min)}</strong></span><span>Max <strong>{formatPrice(r.max)}</strong></span></div>
     {r.distance && <p className="distance">{r.distance.endsWith('below') ? '↙' : '↗'} {r.distance} range</p>}
     {!!p.errors.length && <ul className="read-errors">{p.errors.map(error => <li key={error}>{error}</li>)}</ul>}
-    <footer className="position-footer"><HelpMetric label="Claimed" explanation={historyHelp}/><HelpMetric label="APR since open" explanation={aprHelp}/><button className="details-button" aria-label={`Details for ${r.base}/${r.quote}, ${network.name}, v${p.version}`} title="Details" onClick={() => setDetails(true)}><Icon name="info"/></button></footer>
-    {details && <Modal title="Position details" onClose={() => setDetails(false)}><div className="balance-tiles">{[p.token0, p.token1].map((token, index) => <div key={index}><span>{token.symbol} held</span><strong>{tokenAmount(index === 0 ? p.amount0 : p.amount1)}</strong></div>)}</div><dl><div><dt>Position ID</dt><dd>{p.id}</dd></div><div><dt>{p.token0.symbol} unclaimed</dt><dd>{tokenAmount(p.fees0)}</dd></div><div><dt>{p.token1.symbol} unclaimed</dt><dd>{tokenAmount(p.fees1)}</dd></div></dl>
-      {!demo && !p.id.startsWith('unread-') && <a className="primary-button uniswap-link" href={p.version === 4 ? `https://app.uniswap.org/positions/v4/${network.uniswapSlug}/${p.id}` : `https://app.uniswap.org/pools/${p.id}?chain=${network.uniswapSlug}`} target="_blank" rel="noopener noreferrer">Open in Uniswap ↗</a>}</Modal>}
+    <footer className="position-footer"><HelpMetric label="Claimed" explanation={historyHelp}/><HelpMetric label="APR since open" explanation={aprHelp}/><button className="details-button" aria-label={`Details for ${r.base}/${r.quote}, ${network.name}, v${p.version}`} title="Details" onClick={event => { event.currentTarget.focus({ preventScroll: true }); setDetails(true); }}><Icon name="info"/></button></footer>
+    {details && <PositionDetails position={p} demo={demo} stale={stale} onClose={() => setDetails(false)}/>}
   </article>;
+}
+
+function PoolMetric({ label, value, explanation }: { label: string; value: string; explanation: string }) {
+  return <div className="pool-metric"><details><summary>{label} <Icon name="info"/></summary><p>{explanation}</p></details><strong>{value}</strong></div>;
+}
+
+function PoolMarketData({ position: p, demo }: { position: Position; demo?: boolean }) {
+  const [result, setResult] = useState<PoolResult | null>(() => demo ? { stats: null, status: 'unavailable', message: 'Pool market data is unavailable in the offline demo.' } : poolStats.peek(p));
+  const [loading, setLoading] = useState(!demo);
+  useEffect(() => {
+    if (demo) return;
+    let active = true;
+    void poolStats.load(p).then(next => { if (active) { setResult(next); setLoading(false); } });
+    return () => { active = false; };
+  }, [p.chainId, p.version, p.pool, demo]);
+  useEffect(() => {
+    if (result?.status !== 'ready' || !result.stats) return;
+    const timer = setTimeout(() => setResult(previous => previous && { ...previous, status: 'stale', message: 'Reopen Details to update.' }), Math.max(0, result.stats.fetchedAt + poolStatsTTL - Date.now()));
+    return () => clearTimeout(timer);
+  }, [result]);
+  const stats = result?.stats ?? null;
+  const yieldAPR = poolYield(stats, p.fee);
+  return <section className="pool-market" aria-label="Pool · last 24h" aria-busy={loading}>
+    <h3>Pool · last 24h</h3>
+    <div className="pool-metrics">
+      <PoolMetric label="Volume" value={compactUSD(stats?.volumeUSD24h ?? null)} explanation="The pool’s trading volume over the last 24 hours."/>
+      <PoolMetric label="TVL" value={compactUSD(stats?.tvlUSD ?? null)} explanation="Total value of liquidity in the pool. This is separate from the value of this position."/>
+      <PoolMetric label="Pool yield" value={yieldAPR === null ? '—' : `${yieldAPR.toFixed(1)}%`} explanation="Estimated annual yield if the pool’s last 24 hours repeated for a year: trading volume × fee rate ÷ TVL × 365. This is the pool’s estimate, distinct from your realized APR. An out-of-range position earns none of it. Unknown or dynamic fees, missing data and zero TVL leave this estimate unavailable."/>
+    </div>
+    <p className={`pool-data-note ${result?.status === 'stale' ? 'stale' : ''}`} role="status">{loading ? stats ? 'Updating pool data · showing stale data.' : 'Loading pool data…' : [result?.status === 'stale' ? 'Stale pool data.' : '', result?.message].filter(Boolean).join(' ')}{stats && <span>GeckoTerminal · fetched {new Date(stats.fetchedAt).toLocaleString()}</span>}</p>
+  </section>;
+}
+
+function PositionDetails({ position: p, demo, stale, onClose }: { position: Position; demo?: boolean; stale: boolean; onClose: () => void }) {
+  const inverted = range(p).inverted;
+  const assets = [{ token: p.token0, amount: p.amount0 }, { token: p.token1, amount: p.amount1 }];
+  if (inverted) assets.reverse();
+  const url = demo ? null : positionURL(p, networkById(p.chainId).uniswapSlug);
+  return <Modal title="Position details" className="position-dialog" onClose={onClose}>
+    <div className="details-body">
+      <section aria-label="Assets"><h3>Assets</h3><div className="balance-tiles">{assets.map(({ token, amount }, i) => <div key={i}><span>{token.symbol}</span><strong>{tokenAmount(amount)}</strong></div>)}</div></section>
+      <dl><div><dt>Position</dt><dd>{p.id.startsWith('unread-') ? 'Unavailable' : `#${p.id}`}</dd></div></dl>
+      {stale && <p className="pool-data-note stale">Position data is stale. Refresh the portfolio to update holdings.</p>}
+      {!!p.errors.length && <ul className="read-errors">{p.errors.map(error => <li key={error}>{error}</li>)}</ul>}
+      <PoolMarketData key={`${p.chainId}:${p.version}:${p.pool}`} position={p} demo={demo}/>
+    </div>
+    {url && <footer className="details-action"><a className="primary-button uniswap-link" href={url} target="_blank" rel="noopener noreferrer">Open in Uniswap ↗</a></footer>}
+  </Modal>;
 }
 
 export function Portfolio({ snapshot, view, onViewChange }: { snapshot: Snapshot; view?: Pick<Preferences, 'attentionOnly' | 'sort'>; onViewChange?: (patch: Partial<Preferences>) => void }) {
@@ -243,7 +301,7 @@ export default function App() {
     {storageNotice && <p className="field-note" role="status">{storageNotice}</p>}
     {message && <p className="field-note" role="status">{message}</p>}
     <div className="settings-actions"><button className="primary-button" type="submit" disabled={busy}>Save</button><button className="secondary-button" type="button" onClick={demo} disabled={busy}>Use demo data</button></div>
-    <details className="data-settings"><summary>Data & privacy</summary><p>Settings, the Infura key, the last portfolio and scan progress are saved only in this browser. Clearing site storage removes them. Prices come from CoinGecko and DefiLlama. <a href="https://github.com/poolser-app/web/blob/feat/native-network-support/docs/PRIVACY.md" target="_blank" rel="noopener noreferrer">Data flow ↗</a></p><button className="text-button" type="button" disabled={busy} onClick={resetScan}>Clear saved v4 scan</button>{key && <button className="text-button" type="button" disabled={busy} onClick={forgetKey}>Forget API key</button>}</details>
+    <details className="data-settings"><summary>Data & privacy</summary><p>Settings, the Infura key, the last portfolio and scan progress are saved only in this browser. Clearing site storage removes them. Prices come from CoinGecko and DefiLlama; pool statistics come from GeckoTerminal when Details opens. <a href="https://github.com/poolser-app/web/blob/codex/web-prototype/docs/PRIVACY.md" target="_blank" rel="noopener noreferrer">Data flow ↗</a></p><button className="text-button" type="button" disabled={busy} onClick={resetScan}>Clear saved v4 scan</button>{key && <button className="text-button" type="button" disabled={busy} onClick={forgetKey}>Forget API key</button>}</details>
   </form>;
 
   return <div className="app-shell">

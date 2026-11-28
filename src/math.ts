@@ -129,4 +129,19 @@ export function priceLabelCenter(marker: number, labelWidth: number, containerWi
   return Math.min(Math.max(marker * width, inset), width - inset);
 }
 
-export const feeTier = (fee: number) => fee === 0x800000 ? 'dynamic fee' : `${Number((fee / 10000).toPrecision(4))}%`;
+export const feeFraction = (fee: number | null): number | null => fee !== null && Number.isInteger(fee) && fee >= 0 && fee <= 1_000_000 ? fee / 1_000_000 : null;
+export const feeTier = (fee: number | null) => fee === 0x800000 ? 'dynamic fee' : feeFraction(fee) === null ? 'Fee unavailable' : `${Number((fee! / 10000).toPrecision(4))}%`;
+
+export function compactUSD(n: number | null): string {
+  if (n === null || !Number.isFinite(n) || n < 0) return '—';
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 10_000) return `$${(n / 1_000).toFixed(1)}k`;
+  if (n >= 1_000) return `$${(n / 1_000).toFixed(2)}k`;
+  // Keep known positive dust distinct from a true zero.
+  return n > 0 && n < .5 ? '<$1' : `$${n.toFixed(0)}`;
+}
+
+export function positionURL(p: Pick<Position, 'id' | 'version'>, slug: string): string | null {
+  if (!/^\d+$/.test(p.id)) return null;
+  return p.version === 4 ? `https://app.uniswap.org/positions/v4/${slug}/${p.id}` : `https://app.uniswap.org/pools/${p.id}?chain=${slug}`;
+}

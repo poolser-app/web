@@ -1,4 +1,4 @@
-import type { Address } from 'viem';
+import type { Address, Hex } from 'viem';
 
 export type Token = { address: Address; symbol: string; decimals: number | null; price: number | null };
 export type Position = {
@@ -7,7 +7,8 @@ export type Position = {
   version: 3 | 4;
   token0: Token;
   token1: Token;
-  fee: number;
+  fee: number | null;
+  pool: Hex | null;
   lower: number;
   upper: number;
   tick: number | null;

@@ -61,7 +61,8 @@ function position(v: unknown, chainId: number): Position {
   const network = supportedNetworks.find(n => n.id === chainId)!;
   const tick = (v: unknown) => Number.isInteger(v) && Number(v) >= -887272 && Number(v) <= 887272;
   if (!record(v) || v.chainId !== chainId || !(v.version === 3 && supportsV3(network) || v.version === 4 && supportsV4(network)) ||
-    !(uint(v.id) || typeof v.id === 'string' && /^unread-\d+$/.test(v.id)) || !Number.isInteger(v.fee) || Number(v.fee) < 0 || Number(v.fee) > 0xffffff ||
+    !(uint(v.id) || typeof v.id === 'string' && /^unread-\d+$/.test(v.id)) || !(v.fee === null || Number.isInteger(v.fee) && Number(v.fee) >= 0 && Number(v.fee) <= 0xffffff) ||
+    !(v.pool === undefined || v.pool === null || typeof v.pool === 'string' && new RegExp(`^0x[0-9a-fA-F]{${v.version === 3 ? 40 : 64}}$`).test(v.pool) && !/^0x0+$/.test(v.pool)) ||
     !tick(v.lower) || !tick(v.upper) || !(v.tick === null || tick(v.tick)) || !uint(v.liquidity) ||
     !['amount0', 'amount1', 'fees0', 'fees1', 'valueUSD', 'feesUSD'].every(k => amount(v[k])) ||
     !Array.isArray(v.errors) || !v.errors.every(e => typeof e === 'string' && e.length < 1000)) throw new Error();
@@ -69,7 +70,7 @@ function position(v: unknown, chainId: number): Position {
   if (token0.decimals === null && (v.amount0 !== null || v.fees0 !== null) || token1.decimals === null && (v.amount1 !== null || v.fees1 !== null) ||
     v.valueUSD !== priced(v.amount0 as number | null, token0.price, v.amount1 as number | null, token1.price) ||
     v.feesUSD !== priced(v.fees0 as number | null, token0.price, v.fees1 as number | null, token1.price)) throw new Error();
-  return { id: v.id, chainId, version: v.version as 3 | 4, token0, token1, fee: Number(v.fee),
+  return { id: v.id, chainId, version: v.version as 3 | 4, token0, token1, fee: v.fee as number | null, pool: v.pool as Position['pool'] ?? null,
     lower: Number(v.lower), upper: Number(v.upper), tick: v.tick as number | null, liquidity: v.liquidity,
     amount0: v.amount0 as number | null, amount1: v.amount1 as number | null, fees0: v.fees0 as number | null, fees1: v.fees1 as number | null,
     valueUSD: v.valueUSD as number | null, feesUSD: v.feesUSD as number | null, errors: v.errors as string[] };

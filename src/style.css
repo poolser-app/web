@@ -186,15 +186,19 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 @media (max-width: 360px) { .network-options { grid-template-columns: 1fr; } }
 
 .reserved { visibility: hidden; }
-.refresh-status { position: fixed; z-index: 5; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(648px, calc(100% - 24px)); margin: 0; padding: 8px 12px; border: 1px solid var(--cardLine); border-radius: 12px; background: var(--card); box-shadow: 0 4px 16px #00000018; color: var(--secondaryText); font-size: 12px; line-height: 1.6; }
-.refresh-status .progress-heading { min-height: 36px; }
-.refresh-status .progress-heading p { font-weight: 600; min-height: 3.2em; font-variant-numeric: tabular-nums; }
-.refresh-status .progress-heading span { font-weight: 400; white-space: nowrap; }
-.refresh-status .text-button { flex-shrink: 0; }
-.refresh-status .dismiss-status { flex-shrink: 0; width: 44px; height: 44px; font-size: 22px; background: none; }
-.refresh-status.updating { border-color: var(--barToday); }
-.refresh-phase { min-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.refresh-status progress { display: block; width: 100%; height: 5px; margin: 6px 0 0; accent-color: var(--barToday); }
+.refresh-status { position: fixed; z-index: 5; bottom: max(24px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: max-content; max-width: min(440px, calc(100% - 32px)); margin: 0; padding: 6px 8px 6px 14px; border: 1px solid color-mix(in srgb, var(--onStrong) 18%, transparent); border-radius: 16px; background: var(--strong); color: var(--onStrong); box-shadow: 0 10px 28px #00000030, 0 2px 6px #00000020; font-size: 13px; line-height: 1.4; }
+.refresh-state-icon { display: flex; }
+.refresh-state-icon svg { width: 24px; height: 24px; }
+.refresh-copy { min-width: 0; }
+.refresh-heading { font-weight: 600; }
+.refresh-heading span { font-weight: 400; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.refresh-status .text-button, .refresh-status .dismiss-status { color: inherit; flex-shrink: 0; }
+.refresh-status .dismiss-status { width: 44px; height: 44px; font-size: 22px; background: none; }
+.refresh-status button:hover { background: color-mix(in srgb, var(--onStrong) 12%, transparent); }
+.refresh-status button:focus-visible { outline-color: var(--onStrong); }
+.refresh-status.updating { width: min(440px, calc(100% - 32px)); }
+.refresh-phase { margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.refresh-status progress { display: block; width: 100%; height: 4px; margin: 6px 0 3px; accent-color: var(--onStrong); }
 .refreshing svg { animation: refresh-turn 1.2s linear infinite; }
 @keyframes refresh-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .refreshing svg { animation: none; } }

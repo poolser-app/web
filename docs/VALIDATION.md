@@ -135,3 +135,10 @@ This follow-up did not repeat the public 12-network scan or funded Ethereum inte
 The later PR #14 UI review replaces the reserved top status with a floating bottom status outside document flow. Completed live refreshes auto-hide after five seconds; × dismisses immediately and returns focus to Refresh. Keyboard focus inside the status suspends the timer. New refreshes show progress again; partial/stale/paused status stays until dismissed, and independent read notices remain visible in the portfolio.
 
 In-app WebKit fixture checks verified automatic hiding, keyboard dismissal, focus return, timer suspension beyond five seconds and reappearance on the next refresh. The summary stayed at exactly the same vertical offset before/after auto-hide. At 320px the status stayed inside the viewport (12px to 308px) with no horizontal overflow. A forced Base failure remained visible beyond five seconds, and dismissing its status left the redacted provider warning and stale chain data visible. Production TypeScript/build and pinned brand checks pass; no data transport or financial logic changed.
+
+
+### Compact status visual review
+
+The success status now uses one content-sized row with a check glyph and ×, instead of a card-width surface, repeated RPC explanation and reserved idle progress space. It uses the existing strong/onStrong token pair: petrol/white in light appearance and ice/petrol in dark. Foreground/background contrast computes to 11.73:1 and 10.46:1 respectively; shared tokens/artwork are unchanged.
+
+WebKit fictional-fixture review checked light desktop and dark 320px active/completed states. Success measured approximately 223 × 58 CSS pixels; its close target stayed 44 × 44. Active mobile status fit between x=16 and x=304 without horizontal overflow, with phase, network count and Pause still available. Keyboard close and five-second auto-hide passed again, and the summary's vertical offset did not change when the status disappeared. TypeScript/production build and pinned brand checks pass. No financial/storage/transport logic changed.

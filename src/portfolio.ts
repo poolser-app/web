@@ -15,7 +15,7 @@ type V3Fields = readonly [bigint, Address, Address, Address, number, number, num
 
 function failedPosition(id: string, version: 3 | 4, chainId: number): Position {
   const token: Token = { address: zeroAddress, symbol: 'Unknown', decimals: null, price: null };
-  return { id, version, chainId, token0: token, token1: token, fee: 0, lower: 0, upper: 0, tick: null, liquidity: '0', amount0: null, amount1: null, fees0: null, fees1: null, valueUSD: null, feesUSD: null, errors: ['Position data could not be read. Refresh to retry.'] };
+  return { id, version, chainId, token0: token, token1: token, fee: null, pool: null, lower: 0, upper: 0, tick: null, liquidity: '0', amount0: null, amount1: null, fees0: null, fees1: null, valueUSD: null, feesUSD: null, errors: ['Position data could not be read. Refresh to retry.'] };
 }
 
 async function metadata(reader: Reader, fields: Fields[], prices: Prices): Promise<Map<string, Token>> {
@@ -70,7 +70,7 @@ async function finish(reader: Reader, fields: Fields[], prices: Prices): Promise
       ? amounts(f.liquidity, state[0], f.lower, f.upper, token0.decimals, token1.decimals) : [null, null];
     const fees0 = rawFees && token0.decimals !== null ? Number(rawFees[0]) / 10 ** token0.decimals : null;
     const fees1 = rawFees && token1.decimals !== null ? Number(rawFees[1]) / 10 ** token1.decimals : null;
-    return { id: f.id, chainId: chain.id, version: f.version, token0, token1, fee: f.fee, lower: f.lower, upper: f.upper,
+    return { id: f.id, chainId: chain.id, version: f.version, token0, token1, fee: f.fee, pool: f.pool, lower: f.lower, upper: f.upper,
       tick: state && state[0] > 0n ? state[1] : null, liquidity: f.liquidity.toString(), amount0: pairAmounts[0], amount1: pairAmounts[1], fees0, fees1,
       valueUSD: priced(pairAmounts[0], token0.price, pairAmounts[1], token1.price), feesUSD: priced(fees0, token0.price, fees1, token1.price), errors };
   });

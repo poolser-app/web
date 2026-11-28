@@ -4,7 +4,7 @@ Checked on 2026-11-15 and extended on 2026-11-16 and 2026-11-28. The browser per
 
 ## Deterministic checks
 
-- `npm test`: 53 passing tests (31 original cases, 14 network cases and 8 browser-storage cases). Native parity cases cover uint256 subtraction/wraparound, high fee-growth accumulators and Q128 flooring, signed v4 packed ticks, pool IDs, holdings with token decimal scaling, quote orientation, lower-inclusive/upper-exclusive range boundaries, near-edge/full-range states, zero/dust and unavailable prices/reads.
+- `npm test`: 66 passing tests (31 original cases, 14 network cases, 8 browser-storage cases and 13 pool-statistics cases). Native parity cases cover uint256 subtraction/wraparound, high fee-growth accumulators and Q128 flooring, signed v4 packed ticks, pool IDs, holdings with token decimal scaling, quote orientation, lower-inclusive/upper-exclusive range boundaries, near-edge/full-range states, zero/dust and unavailable prices/reads.
 - Encoded RPC/Multicall fixtures exercise complete v3 + v4 loading at a fixed block, owner-origin v3 `collect` simulation, partial snapshots, failed fee/metadata/ownership reads, price fallback/cache, range shrinking without gaps, 120-window work bounds, saved checkpoints/reorg overlap, lagging nodes, corrupt/quota-limited storage, retries, cancellation and sanitized errors.
 - Browser-global fetch receiver regression covers both RPC and price requests. The in-app WebKit browser exposed this issue during real reads; default transports now bind the global fetch function explicitly.
 - `npm run check:brand`: all four vendored assets/tokens/guide match SHA-256 hashes at brand commit `dc734b0513d7a642bf2bc37f391115e942daa8c7`.
@@ -164,4 +164,49 @@ The fresh funded Ethereum check also passed with the public provider, using on-c
 {"status":"passed","block":"26513824","v3ReferencePositions":3,"v4Positions":1,"complete":true,"positionsWithUSD":1,"priceWarnings":1}
 ```
 
-This confirms the actual v3 collect simulation and funded v4 discovery/state/fee path for that sample. It does not replace a project's own Infura/origin check or the broader release browser/accessibility matrix. PR #14 and issue #2 remain open; nothing was merged or deployed.
+This confirms the actual v3 collect simulation and funded v4 discovery/state/fee path for that sample. It does not replace a project's own Infura/origin check or the broader release browser/accessibility matrix. That validation run did not merge or deploy anything. PR #14 was subsequently merged into the prototype; PR #7 remains open against main.
+
+## Pool statistics and Position details (#9)
+
+Validated 2026-11-28 against the native `PositionDetailsView`, `PositionPresentation`, `PoolStatsService`, `Models` and native network mapping, including the native light/dark Details captures. The change is scoped to the prototype after merged PR #14. PR #7 remains open against main; this work does not merge it or deploy anything.
+
+- **64 deterministic tests pass**, including v3 address/v4 full PoolKey-hash retention and snapshot migration/validation, all native market mappings and unsupported chain/versions, known-zero/partial/malformed values, unknown/dynamic fee suppression, annualization, browser-like CORS/HTTP/timeout failures, safe errors, five-minute raw-stat cache/dedup, independent chain keys, stale fallback/original fetched time, retry cooldown, serial pacing and bounded queue/cache eviction. Existing fixed-block integer/fee/range/price/storage tests still pass.
+- **`npm run build` and `npm run check:brand` pass.** No dependency was added; all four pinned brand copies match `dc734b0513d7a642bf2bc37f391115e942daa8c7`. Development fixtures are excluded from the production bundle.
+- **Chrome browser QA:** the same-origin `/tests/details-review.html` viewport harness exercised desktop 1100×760, mobile 390×750 and short 320×480, light/dark and 200% details text. Desktop Details measured 360×409 CSS px. Mobile used 366px width with a 44px full-width action; at 320×480/200%, the dialog measured 296×456, body 219px with 943px scroll content, and the action remained visible (96px after wrapping). No document horizontal overflow occurred. Enlarged Assets stacked; keyboard navigation scrolled to Pool yield and opened its full explanation, growing scroll content to 1668px without hiding Done or the action. Tab/Shift-Tab wrapped inside Details; Escape returned focus to its trigger. Fresh reopening reused the same request; expiring/failing a request retained explicitly stale statistics and the original fetched timestamp. Unsupported MegaETH made no market request. Partial TVL suppressed yield, known zero volume yielded 0.0%, unread holdings stayed dashes with detailed errors, and missing USD prices preserved raw card fees and ordered Assets.
+- **Actual browser CORS:** `/tests/market-live.html` returned ready GeckoTerminal responses directly from Chrome for the public Ethereum v3 USDC/WETH pool `0x88e6A0c2dDD26FEEb64F039a2c41296FcB3f5640` and the v4 ETH/USDC PoolKey hash `0x21c67e77068de97969ba93d4aab21826d33ca12bb9f565d8496e8fda8a82ca27` (fee 500, tick spacing 10, zero hooks). Both supplied volume and TVL and a finite pool-yield estimate. No wallet, provider key, account or RPC was used for these probes. This is observed access for those public pools, not guaranteed indexing/CORS/availability on every network or pool.
+
+The final review checked all callers of the position/fee changes, legacy cached snapshots, market cache/request/failure boundaries, pool/position financial separation and dialog sizing/focus. It fixed focus return/containment, the browser’s default dialog max-width shrinking at enlarged text, unsupported version requests and duplicate stale wording. No contract arithmetic changed; market failures cannot affect portfolio completeness or snapshot timestamps.
+
+### Fictional captures
+
+These are cropped browser captures from the fixture data only; browser profile controls, wallets and credentials are excluded. The timestamps in cache-expiry fixtures use an artificial clock.
+
+| State | Capture |
+| --- | --- |
+| Compact desktop, inverted Assets, pool estimates | [Desktop](screenshots/pool-details-desktop.jpg) |
+| Roomier mobile with separate bottom action | [Mobile](screenshots/pool-details-mobile.jpg) |
+| Short screen, dark, 200% text | [Enlarged](screenshots/pool-details-large.jpg), [scrolled yield explanation](screenshots/pool-details-large-help.jpg) |
+| v4 dynamic fee with unknown yield | [Dynamic fee](screenshots/pool-details-dynamic.jpg) |
+| Expired cache and failed/CORS read | [Stale pool data](screenshots/pool-details-stale.jpg) |
+| Known volume, missing TVL/yield | [Partial market data](screenshots/pool-details-partial.jpg) |
+| Native network without a market API mapping | [Unsupported API](screenshots/pool-details-unsupported.jpg) |
+| Price gaps preserve raw fees and Assets | [Card](screenshots/pool-details-unpriced-card.jpg), [Details](screenshots/pool-details-unpriced.jpg) |
+| Unread holdings/reference with detailed failures | [Unavailable reads](screenshots/pool-details-unread.jpg) |
+
+Opening dates, claimed-history-derived position Pool level and realized APR remain dependent on #4 and are omitted/unavailable. Native parsing rejects zero/incomplete market results; the browser deliberately retains explicit zero and per-field unknown values instead of manufacturing missing zeros. Pool yield remains an estimate for the whole pool, including when the position is out of range. No live credentialed Infura or refreshed RPC network matrix was run for #9; the latest prior matrix observation remains 11 ready and BSC partial/busy. The broader Safari/Firefox, physical mobile, assistive-technology and release accessibility matrix remains outstanding. No merge or deployment was performed.
+
+
+## Final PR #15 code review (2026-11-28)
+
+Reviewed the full pool-statistics/Details diff against the prototype base: retained v3/v4 pool identities and legacy snapshot handling, native network mappings and fee units, pool/position financial separation, market parsing and raw-stat cache keys, deduplication/pacing/queue limits, failure/stale/privacy boundaries, and dialog focus/scrolling/disclosures. No contract arithmetic changed.
+
+Fixed two request-boundary defects, each reproduced by a failing regression before the fix:
+
+- The 15-second timeout started only after queue admission, allowing a newly opened pool to wait behind many earlier requests. Its deadline now includes queue waiting. Expired queued reads do not start an API request, and prior stats retain their stale status and original fetch time.
+- The 1 MB guard checked `response.text()` only after buffering the complete body. Responses are now read as bounded byte streams and cancelled once the decoded-body byte count exceeds the limit. Oversized declared bodies also abort the request.
+
+Fresh cache reopening also starts in the ready state instead of briefly announcing its current figures as stale/loading. Error text remains redacted. All 66 tests, strict TypeScript/production build and pinned brand checks pass; no new dependency was added.
+
+WebKit follow-up used fictional fixtures on a separate localhost origin. Ready data loaded through the stream reader; reopening reused one market request with `aria-busy=false` and no stale wording. Expiry plus a failed read retained Volume/TVL/yield and the exact original fetched time. Partial TVL left both TVL/yield unavailable; dynamic v4 fees retained known Volume/TVL while suppressing yield. Escape returned focus to the Details trigger. At 320×480 with 200% text/dark appearance, the dialog measured 296×456, the body scrolled, the bottom action remained visible and there was no document horizontal overflow; opening the full yield explanation kept the action reachable.
+
+The public v3 and v4 probe pages both returned ready GeckoTerminal Volume/TVL responses directly in WebKit after the streaming change. No wallet, Infura key or RPC request was used. This extends the earlier Chrome evidence for those same public Ethereum pools; it does not guarantee indexing/CORS on every pool or network. Full Safari/Firefox application, physical-device and assistive-technology release checks remain outstanding, alongside the separate #4 history-dependent dates/returns/position Pool level. PR #15 and #7 remain unmerged; nothing was deployed.

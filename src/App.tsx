@@ -122,6 +122,8 @@ export default function App() {
   const [busy, setBusy] = useState(initial.preferences.mode !== 'demo' && initial.canRefresh);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [completed, setCompleted] = useState(0);
+  const [statusVisible, setStatusVisible] = useState(true);
+  const [statusFocused, setStatusFocused] = useState(false);
   const [message, setMessage] = useState('');
   const [storageNotice, setStorageNotice] = useState(initial.warning);
   const [error, setError] = useState('');
@@ -143,6 +145,11 @@ export default function App() {
     const timer = setTimeout(() => { if (initial.preferences.mode !== 'demo' && initial.canRefresh) void load(); }, 0);
     return () => { clearTimeout(timer); running.current?.abort(); running.current = null; };
   }, []);
+  useEffect(() => {
+    if (busy || !snapshot?.complete || snapshot.demo || message || error || statusFocused) return;
+    const timer = setTimeout(() => setStatusVisible(false), 5000);
+    return () => clearTimeout(timer);
+  }, [busy, snapshot, message, error, statusFocused]);
   useLayoutEffect(() => {
     const saved = anchor.current;
     anchor.current = null;
@@ -184,7 +191,7 @@ export default function App() {
     const controller = new AbortController(); running.current = controller;
     const previous = snapshot && !snapshot.demo && snapshot.wallet.toLowerCase() === address.toLowerCase() ? snapshot : null;
     if (!previous) setSnapshot(null);
-    setBusy(true); setProgress(null); setCompleted(0);
+    setBusy(true); setStatusVisible(true); setProgress(null); setCompleted(0);
     const storage = browserStorage();
     const nextPreferences: Preferences = { ...preferences, wallet: address, publicRpc, mode: 'live' };
     setPreferences(nextPreferences);
@@ -209,7 +216,7 @@ export default function App() {
 
   function demo() {
     running.current?.abort(); running.current = null; setBusy(false); setProgress(null); setError(''); setMessage('');
-    updatePreferences({ mode: 'demo' }); setSnapshot(demoSnapshot()); setSettingsOpen(false); focusPortfolio();
+    setStatusVisible(true); updatePreferences({ mode: 'demo' }); setSnapshot(demoSnapshot()); setSettingsOpen(false); focusPortfolio();
   }
   function cancel() { running.current?.abort(); setMessage('Pausing refresh…'); }
   function forgetKey() {
@@ -242,8 +249,8 @@ export default function App() {
   return <div className="app-shell">
     <a className="skip-link" href="#portfolio">Skip to portfolio</a>
     <header className="app-header"><button type="button" className="wordmark" onClick={() => { focusPortfolio(); window.scrollTo({ top: 0, behavior: 'instant' }); }} aria-label="Poolser home"><img src="/brand/AppLogo.png" width="28" height="28" alt=""/>Poolser</button><span className="wallet-badge" title={snapshot && !snapshot.demo ? snapshot.wallet : undefined}>{snapshot?.demo ? 'Demo' : snapshot ? short(snapshot.wallet) : busy && isAddress(wallet.trim()) ? short(wallet.trim()) : 'no wallet'}</span><div className="header-tools"><button className={`icon-button ${busy ? 'refreshing' : ''}`} aria-label="Refresh" title={busy ? 'Refreshing portfolio' : 'Refresh'} disabled={busy || !snapshot} onClick={() => snapshot?.demo ? demo() : void load()}><Icon name="refresh"/></button><button className="icon-button" aria-label="Settings" title="Settings" disabled={busy} onClick={openSettings}><Icon name="settings"/></button></div></header>
-    {(snapshot || busy) && <section className={`refresh-status ${busy ? 'updating' : ''}`} aria-label="Refresh status">
-      <div className="progress-heading"><p role="status" aria-live="polite">{busy ? <>Refreshing portfolio <span>· {completed}/{networkIds.length} networks</span></> : snapshot?.demo ? 'Fictional data · not connected' : message || (snapshot?.complete ? 'Refresh complete' : 'Portfolio includes partial or stale data')}</p><button className={`text-button ${busy ? '' : 'reserved'}`} disabled={!busy || running.current?.signal.aborted} onClick={cancel}>Pause refresh</button></div>
+    {(snapshot || busy) && (busy || statusVisible) && <section className={`refresh-status ${busy ? 'updating' : ''}`} aria-label="Refresh status" onFocus={() => setStatusFocused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setStatusFocused(false); }}>
+      <div className="progress-heading"><p role="status" aria-live="polite">{busy ? <>Refreshing portfolio <span>· {completed}/{networkIds.length} networks</span></> : snapshot?.demo ? 'Fictional data · not connected' : message || (snapshot?.complete ? 'Refresh complete' : 'Portfolio includes partial or stale data')}</p>{busy ? <button className="text-button" disabled={running.current?.signal.aborted} onClick={cancel}>Pause refresh</button> : <button type="button" className="icon-button dismiss-status" aria-label="Dismiss refresh status" title="Dismiss" onClick={() => { setStatusVisible(false); setStatusFocused(false); document.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]')?.focus({ preventScroll: true }); }}><span aria-hidden="true">×</span></button>}</div>
       <p className="refresh-phase" title={busy ? progress?.phase : undefined}>{busy ? (progress?.phase ?? 'Connecting to selected networks…') + (scanPercent === null ? '' : ` · ${scanPercent.toFixed(1)}% of this network’s v4 history scanned`) : snapshot?.demo ? 'Offline demo' : 'Showing the last available values. Refresh reads directly from RPC.'}</p>
       <progress max={networkIds.length} value={busy ? completed : networkIds.length} aria-label="Networks completed" className={busy ? '' : 'reserved'}/>
     </section>}

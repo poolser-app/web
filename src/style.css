@@ -186,11 +186,12 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 @media (max-width: 360px) { .network-options { grid-template-columns: 1fr; } }
 
 .reserved { visibility: hidden; }
-.refresh-status { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--cardLine); border-radius: 12px; background: var(--control); color: var(--secondaryText); font-size: 12px; line-height: 1.6; }
+.refresh-status { position: fixed; z-index: 5; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(648px, calc(100% - 24px)); margin: 0; padding: 8px 12px; border: 1px solid var(--cardLine); border-radius: 12px; background: var(--card); box-shadow: 0 4px 16px #00000018; color: var(--secondaryText); font-size: 12px; line-height: 1.6; }
 .refresh-status .progress-heading { min-height: 36px; }
 .refresh-status .progress-heading p { font-weight: 600; min-height: 3.2em; font-variant-numeric: tabular-nums; }
 .refresh-status .progress-heading span { font-weight: 400; white-space: nowrap; }
 .refresh-status .text-button { flex-shrink: 0; }
+.refresh-status .dismiss-status { flex-shrink: 0; width: 44px; height: 44px; font-size: 22px; background: none; }
 .refresh-status.updating { border-color: var(--barToday); }
 .refresh-phase { min-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .refresh-status progress { display: block; width: 100%; height: 5px; margin: 6px 0 0; accent-color: var(--barToday); }

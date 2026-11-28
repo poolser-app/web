@@ -15,7 +15,7 @@ Open the Local URL printed by Vite. Enter a public EVM address, choose at least 
 
 For a key-free read, explicitly select **Use public RPC instead**. Each network lists its public RPC host. Most use dRPC; MegaETH and Monad use their public endpoints. Public services can have stricter history/rate limits or become unavailable; no key is required for development. **Use demo data** lets you inspect the interface without either provider.
 
-During refresh, a visible status above the portfolio shows the current phase, completed-network count and Pause action. Existing figures/cards stay in place until the refresh finishes or is paused, then the accumulated per-chain results are applied together. The logo returns focus to the portfolio without navigating or clearing settings.
+During refresh, a floating status at the bottom of the viewport shows the current phase, completed-network count and Pause action. Existing figures/cards stay in place until the refresh finishes or is paused, then the accumulated per-chain results are applied together. Success status auto-hides after five seconds and has a × dismiss button. Status dismissal does not move the cards; partial/stale warnings remain in the portfolio. The logo returns focus to the portfolio without navigating or clearing settings.
 
 The portfolio follows the native app: unclaimed fees first, Total value, native range cards and a compact Refresh/Settings toolbar. Open **Settings** to change the wallet/provider; the setup form does not stay beside the portfolio.
 

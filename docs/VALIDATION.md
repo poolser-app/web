@@ -128,3 +128,10 @@ Validation:
 - Pause kept existing cards and explicit stale/partial labels. With Base forced to fail, Ethereum advanced to a new fixture block while Base retained its original block/data as stale; totals stayed partial and the provider notice remained redacted.
 
 This follow-up did not repeat the public 12-network scan or funded Ethereum integration run; their observed results above are historical. A live credentialed Infura check and the broader browser/screen-reader/contrast release matrix remain outstanding. The cache is a last view for one wallet; saved-wallet management, history, Collect and production publishing remain separate milestones.
+
+
+### Dismissible refresh status
+
+The later PR #14 UI review replaces the reserved top status with a floating bottom status outside document flow. Completed live refreshes auto-hide after five seconds; × dismisses immediately and returns focus to Refresh. Keyboard focus inside the status suspends the timer. New refreshes show progress again; partial/stale/paused status stays until dismissed, and independent read notices remain visible in the portfolio.
+
+In-app WebKit fixture checks verified automatic hiding, keyboard dismissal, focus return, timer suspension beyond five seconds and reappearance on the next refresh. The summary stayed at exactly the same vertical offset before/after auto-hide. At 320px the status stayed inside the viewport (12px to 308px) with no horizontal overflow. A forced Base failure remained visible beyond five seconds, and dismissing its status left the redacted provider warning and stale chain data visible. Production TypeScript/build and pinned brand checks pass; no data transport or financial logic changed.

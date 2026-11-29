@@ -10,6 +10,8 @@ export type PositionHistory = {
   days: Record<string, FeeDay>;
   timeZone: string;
   notice?: string;
+  syncState?: 'pending' | 'paused' | 'blocked';
+  scanProgress?: { percent: number; remaining: string };
 };
 export type Position = {
   id: string;

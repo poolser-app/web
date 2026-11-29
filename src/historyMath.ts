@@ -35,7 +35,7 @@ export function rawUSD(raw: [string, string], p: Position): number | null {
 }
 export function claimedLabel(p: Position): string {
   const h = p.history;
-  if (h?.status === 'syncing') return 'Syncing…';
+  if (h?.status === 'syncing') return h.syncState === 'blocked' ? 'Unavailable' : h.syncState === 'paused' ? 'Paused' : 'Syncing…';
   if (h?.status !== 'complete' || !h.claimed) return '—';
   const value = rawUSD(h.claimed, p);
   if (value !== null) return usd(value);
@@ -55,6 +55,7 @@ export function positionReturn(p: Position, now: number) {
 export function returnSummary(positions: Position[], now: number, incomplete = false) {
   let claimed = 0, claimedCount = 0, eligibleFees = 0, eligibleValue = 0, aprFees = 0, valueYears = 0;
   const syncing = positions.some(p => p.history?.status === 'syncing');
+  const syncLabel = positions.some(p => p.history?.status === 'syncing' && p.history.syncState === 'pending') ? 'Syncing…' : positions.some(p => p.history?.syncState === 'blocked') ? 'History unavailable' : 'History paused';
   let unknown = incomplete;
   for (const p of positions) {
     const h = p.history;
@@ -65,7 +66,7 @@ export function returnSummary(positions: Position[], now: number, incomplete = f
       if (r.years !== null) { aprFees += r.fees!; valueYears += r.value! * r.years; }
     }
   }
-  return { claimed: claimedCount ? claimed : null, partial: unknown, syncing,
+  return { claimed: claimedCount ? claimed : null, partial: unknown, syncing, syncLabel,
     level: !syncing && eligibleValue > 0 ? eligibleFees / eligibleValue : null,
     apr: !syncing && valueYears > 0 ? aprFees / valueYears : null,
     eligible: positions.filter(p => positionReturn(p, now).level !== null).length };

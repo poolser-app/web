@@ -1,4 +1,4 @@
-import { supportedNetworks } from './networks.ts';
+import { networkById, supportedNetworks } from './networks.ts';
 import type { FeeDay, Growth, Position, PositionHistory, Snapshot, StorageLike } from './types.ts';
 import { dayKey, dayStarts, timeZone } from './historyMath.ts';
 
@@ -17,6 +17,7 @@ export type HistoryEntry = {
   retryAfter?: number;
   lastSeenAt?: number;
   notice?: string;
+  claimsError?: string;
 };
 export type HistoryCache = {
   schema: 1; timeZone: string; anchor: { block: string; hash: string } | null;
@@ -49,6 +50,7 @@ export function parseHistory(raw: string): HistoryCache {
       !validMap(v.positions, 500, (entry, id) => {
         if (!/^v[34]:\d{1,78}$/.test(id) || !record(entry) || typeof entry.fingerprint !== 'string' || entry.fingerprint.length > 300 ||
           !(entry.notice === undefined || typeof entry.notice === 'string' && entry.notice.length <= 500) ||
+          !(entry.claimsError === undefined || typeof entry.claimsError === 'string' && entry.claimsError.length <= 500) ||
           !(entry.retryAfter === undefined || typeof entry.retryAfter === 'number' && Number.isFinite(entry.retryAfter) && entry.retryAfter >= 0) ||
           !(entry.lastSeenAt === undefined || instant(entry.lastSeenAt)) ||
           !validMap(entry.days, 36, (day, key) => dateKey(key) && record(day) && uint(day.raw0) && uint(day.raw1) && typeof day.partial === 'boolean' && ['chain', 'observed'].includes(String(day.source))) ||
@@ -73,6 +75,7 @@ export function parseHistory(raw: string): HistoryCache {
       ...(e.observation ? { observation: { at: e.observation.at, block: e.observation.block, growth: growth(e.observation.growth) } } : {}),
       ...(e.retryAfter === undefined ? {} : { retryAfter: e.retryAfter }), ...(e.notice === undefined ? {} : { notice: e.notice }),
       ...(e.lastSeenAt === undefined ? {} : { lastSeenAt: e.lastSeenAt }),
+      ...(e.claimsError === undefined ? {} : { claimsError: e.claimsError }),
     }])) };
 }
 
@@ -139,12 +142,29 @@ export function attachHistory(p: Position, cache: HistoryCache, block: string, t
   const valid = entry?.fingerprint === fingerprint(p), scan = valid ? entry.scan : undefined;
   const complete = scan?.ceiling === null && scan.through === block;
   const h: PositionHistory = { status: p.version === 4 ? 'untracked' : !trackClaimed ? 'disabled' : complete ? 'complete' : 'syncing', claimed: null, openedAt: null,
-    days: valid && cache.timeZone === timeZone() ? { ...entry.days } : {}, timeZone: cache.timeZone, notice: valid ? entry.notice : undefined };
+    days: valid && cache.timeZone === timeZone() ? { ...entry.days } : {}, timeZone: cache.timeZone, notice: valid ? [...new Set([entry.claimsError, entry.notice].filter(Boolean))].join(' ') || undefined : undefined };
+  if (h.status === 'syncing') {
+    h.syncState = entry?.claimsError || p.errors.length || !p.growth ? 'blocked' : 'pending';
+    if (!p.growth || p.errors.length) h.notice ??= 'Position reads are unavailable. Refresh to retry history.';
+    if (!entry && Object.keys(cache.positions).length >= 500) { h.syncState = 'blocked'; h.notice = 'History cache limit reached. Additional positions remain unavailable.'; }
+    if (scan) {
+      const floor = BigInt(scan.creation ?? networkById(p.chainId).v3Deployment ?? 0);
+      const head = BigInt(block), total = head >= floor ? head - floor + 1n : 0n;
+      const backward = scan.ceiling !== null && BigInt(scan.ceiling) >= floor ? BigInt(scan.ceiling) - floor + 1n : 0n;
+      const forward = head > BigInt(scan.through) ? head - BigInt(scan.through) : 0n;
+      const remaining = backward + forward;
+      h.scanProgress = { percent: total > 0n ? Number((total - (remaining < total ? remaining : total)) * 100n / total) : 0, remaining: remaining.toString() };
+    }
+  }
   if (trackClaimed && p.version === 3 && complete) {
     h.claimed = scan!.collected.map((amount, i) => { const fees = BigInt(amount) - BigInt(scan!.withdrawn[i]); return (fees > 0n ? fees : 0n).toString(); }) as [string, string];
     h.openedAt = scan!.openedAt;
   }
   return { ...p, history: h };
+}
+export function pauseHistory(snapshot: Snapshot): Snapshot {
+  const pause = (p: Position): Position => p.history?.status === 'syncing' && p.history.syncState !== 'blocked' ? { ...p, history: { ...p.history, syncState: 'paused' } } : p;
+  return { ...snapshot, positions: snapshot.positions.map(pause), chains: snapshot.chains?.map(c => ({ ...c, positions: c.positions.map(pause) })) };
 }
 export function hydrateHistory(snapshot: Snapshot, store: HistoryStore, trackClaimed: boolean): Snapshot {
   const warnings = new Set(snapshot.warnings);

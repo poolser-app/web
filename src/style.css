@@ -363,3 +363,5 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .position-footer .metric strong { white-space: normal; overflow-wrap: anywhere; }
 .all-summary .history-note { color: white; }
 @media (pointer: coarse) { .chart-footer button { min-height: 44px; min-width: 44px; } }
+.history-progress { margin-top: 10px; color: var(--secondaryText); font-size: .75rem; line-height: 1.5; }
+.history-progress progress { display: block; width: 100%; height: 5px; accent-color: var(--barToday); margin-top: 4px; }

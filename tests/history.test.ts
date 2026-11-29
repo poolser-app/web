@@ -1,13 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { loadWallets, syncWalletHistories } from '../src/monitor.ts';
+import { chain } from '../src/contracts.ts';
 import { RequestBudget, delay } from '../src/rpc.ts';
 import { Q128 } from '../src/math.ts';
 import { claimedLabel, dailySeries, dayKey, dayStarts, earnedGrowth, positionReturn, rawUSD, returnSummary, spreadObserved, timeZone } from '../src/historyMath.ts';
 import { attachHistory, emptyHistory, fingerprint, HistoryStore, historyKey, historyPositionKey, hydrateHistory, parseHistory, readHistorySettings, saveHistorySettings } from '../src/historyStore.ts';
-import { blockHeader, firstBlockAt, observeV4, parseFeeEvents, readV3Growth, refreshHistory } from '../src/historyChain.ts';
+import { blockHeader, firstBlockAt, observeV4, parseFeeEvents, readV3Growth, refreshHistory, syncHistory } from '../src/historyChain.ts';
 import { visibleSnapshot } from '../src/wallets.ts';
 import type { FeeDay, Position } from '../src/types.ts';
-import { memoryStorage } from './fixtures.ts';
+import { fixture, memoryStorage } from './fixtures.ts';
 import { accumulator, epoch, growthAt, historyFixture, historyNetwork, historyPosition, wallet } from './history-fixtures.ts';
 const now = epoch + 100 * 3600000;
 const run = (f: ReturnType<typeof historyFixture>, store: HistoryStore, positions = [historyPosition()], trackClaimed = true, signal?: AbortSignal, hidden: string[] = []) => refreshHistory({ reader: f.reader(signal), store, positions, wallet, trackClaimed, hidden, progress: () => {} });
@@ -36,6 +38,7 @@ test('claimed zero needs no price, token amounts survive a price gap and incompl
   assert.equal(claimedLabel(p), '$0.00');
   assert.equal(positionReturn(p, now).apr, .002);
   p.history!.status = 'syncing'; assert.equal(claimedLabel(p), 'Syncing…'); assert.equal(positionReturn(p, now).apr, null);
+  p.history!.syncState = 'paused'; assert.equal(claimedLabel(p), 'Paused'); assert.equal(returnSummary([p], now).syncLabel, 'History paused');
   p.history!.status = 'untracked'; assert.equal(claimedLabel(p), '—'); assert.equal(positionReturn(p, now).level, null);
 });
 
@@ -164,7 +167,7 @@ test('reorgs discard old history, lagging nodes never rewind it, and mid-run for
   const f = historyFixture(), store = new HistoryStore(memoryStorage());
   await run(f, store); const initial = store.load(wallet, 1).cache;
   f.setHead(90n); const lag = await run(f, store);
-  assert.match(lag.warnings.join(' '), /behind/); assert.equal(lag.positions[0].history!.status, 'syncing');
+  assert.match(lag.warnings.join(' '), /behind/); assert.equal(lag.positions[0].history!.status, 'syncing'); assert.equal(claimedLabel(lag.positions[0]), 'Paused');
   assert.deepEqual(store.load(wallet, 1).cache, initial);
   f.setHead(100n); f.reorg(); const rebuilt = await run(f, store);
   assert.match(rebuilt.warnings.join(' '), /reorganisation/); assert.notEqual(store.load(wallet, 1).cache.anchor!.hash, initial.anchor!.hash);
@@ -305,4 +308,77 @@ test('corrupt restored history is visible in portfolio notices even before a new
   const restored = hydrateHistory({ wallet, block: '', updatedAt: now, complete: false, warnings: [], positions: [p], chains: [{ chainId: 1, block: '100', updatedAt: now, complete: true, status: 'stale', positions: [p], warnings: [] }] }, new HistoryStore(storage), true);
   assert.match(restored.warnings.join(' '), /Saved fee history could not be read/);
   assert.equal(restored.positions[0].history!.claimed, null);
+});
+
+test('automatic continuation finishes an old two-position history with one batched log scan per window', async () => {
+  const f = historyFixture({ blockSeconds: 1, events: [
+    { kind: 'increase', block: 20n }, { kind: 'decrease', block: 60n, amount0: 1000000n }, { kind: 'collect', block: 61n, amount0: 1400000n },
+    { kind: 'increase', block: 20n, id: '2' }, { kind: 'decrease', block: 30n, id: '2', amount0: 1000000n }, { kind: 'collect', block: 40n, id: '2', amount0: 2000000n },
+  ] }); f.setHead(300000n);
+  const store = new HistoryStore(memoryStorage()), positions = [historyPosition(), { ...historyPosition(), id: '2' }].map(p => ({ ...p, growth: growthAt(300000n) }));
+  const updates: Awaited<ReturnType<typeof refreshHistory>>[] = [];
+  await syncHistory({ reader: f.reader(), wallet, positions, store, trackClaimed: true, hidden: [], progress: () => {}, update: r => updates.push(r) });
+  assert.ok(updates.length > 1); assert.ok(updates[0].positions.some(p => p.history!.status === 'syncing'));
+  assert.ok(updates.at(-1)!.positions.every(p => p.history!.status === 'complete'));
+  assert.deepEqual(updates.at(-1)!.positions.map(p => p.history!.claimed), [['400000', '0'], ['1000000', '0']]);
+  const grouped = f.seen.filter(c => c.method === 'eth_getLogs' && Array.isArray((c.params[0] as { topics: unknown[] }).topics[1]));
+  assert.equal(grouped.length, 30, 'two NFTs share 30 windows instead of issuing 60 scans');
+  assert.ok(grouped.some(c => ((c.params[0] as { topics: string[][] }).topics[1]).length === 2));
+  assert.equal(updates.at(-1)!.positions[0].history!.scanProgress, undefined);
+});
+
+test('batched continuation aligns different saved ceilings without counting an already-covered Collect twice', async () => {
+  const f = historyFixture({ blockSeconds: 1, events: [{ kind: 'increase', block: 20n }, { kind: 'collect', block: 250000n, amount0: 500000n }, { kind: 'collect', block: 150000n, amount0: 300000n }, { kind: 'increase', block: 20n, id: '2' }, { kind: 'collect', block: 250000n, id: '2', amount0: 700000n }] }); f.setHead(300000n);
+  const store = new HistoryStore(memoryStorage()), cache = emptyHistory(), reader = f.reader();
+  cache.anchor = { block: '300000', hash: (await blockHeader(reader, 300000n)).hash };
+  const positions = [historyPosition(), { ...historyPosition(), id: '2' }].map(p => ({ ...p, growth: growthAt(300000n) }));
+  for (const p of positions) cache.positions[`v3:${p.id}`] = { fingerprint: fingerprint(p), days: {}, boundaries: {}, scan: { ceiling: p.id === '1' ? '200000' : '300000', through: '300000', creation: '20', earliest: null, openedAt: null, collected: p.id === '1' ? ['500000', '0'] : ['0', '0'], withdrawn: ['0', '0'], chunk: 10000 } };
+  store.save(wallet, 1, cache);
+  let result: Awaited<ReturnType<typeof refreshHistory>> | undefined;
+  await syncHistory({ reader, wallet, positions, store, trackClaimed: true, hidden: [], progress: () => {}, update: r => { result = r; } });
+  assert.deepEqual(result!.positions.map(p => p.history!.claimed), [['800000', '0'], ['700000', '0']]);
+});
+
+test('automatic history sync can be paused between passes and cannot recreate a reset cache', async () => {
+  const f = historyFixture({ blockSeconds: 1 }); f.setHead(300000n);
+  const store = new HistoryStore(memoryStorage()), controller = new AbortController(); let updates = 0;
+  await assert.rejects(syncHistory({ reader: f.reader(controller.signal), wallet, positions: [{ ...historyPosition(), growth: growthAt(300000n) }], store, trackClaimed: true, hidden: [], progress: () => {}, update: r => { updates++; assert.equal(r.pending, true); controller.abort(); store.reset(wallet); } }), { name: 'AbortError' });
+  assert.equal(updates, 1); assert.deepEqual(store.load(wallet, 1).cache.positions, {});
+});
+
+test('archive failure stops automatic claimed retries with an unavailable label rather than idle Syncing', async () => {
+  const f = historyFixture({ archiveFailure: true, logsFailure: true }), store = new HistoryStore(memoryStorage());
+  const updates: Awaited<ReturnType<typeof refreshHistory>>[] = [];
+  await syncHistory({ reader: f.reader(), wallet, positions: [historyPosition()], store, trackClaimed: true, hidden: [], progress: () => {}, update: r => updates.push(r) });
+  assert.equal(updates.length, 1); assert.equal(f.seen.filter(c => c.method === 'eth_getLogs').length, 1);
+  assert.equal(claimedLabel(updates[0].positions[0]), 'Unavailable');
+  assert.equal(returnSummary(updates[0].positions, now).syncLabel, 'History unavailable');
+  assert.equal(positionReturn(updates[0].positions[0], now).apr, null);
+});
+
+test('a history pass that cannot checkpoint stops instead of automatically repeating the same financial work', async () => {
+  class Unwritable extends HistoryStore { save() { return 'Fee history exceeded its cache bounds or contained invalid data.'; } }
+  const f = historyFixture({ blockSeconds: 1 }); f.setHead(300000n); let updates = 0;
+  await syncHistory({ reader: f.reader(), wallet, positions: [{ ...historyPosition(), growth: growthAt(300000n) }], store: new Unwritable(memoryStorage()), trackClaimed: true, hidden: [], progress: () => {}, update: r => { updates++; assert.equal(claimedLabel(r.positions[0]), 'Paused'); assert.match(r.warnings.join(' '), /no checkpoint progress/); } });
+  assert.equal(updates, 1);
+});
+
+test('automatic daily continuation visits more than twelve positions and terminates on known pre-mint gaps', async () => {
+  const f = historyFixture(), positions = Array.from({ length: 13 }, (_, i) => ({ ...historyPosition(), id: String(i + 1) }));
+  let updates = 0;
+  await syncHistory({ reader: f.reader(), wallet, positions, store: new HistoryStore(memoryStorage()), trackClaimed: false, hidden: [], progress: () => {}, update: r => { updates++; assert.ok(updates < 30); if (!r.pending) assert.ok(r.positions.every(p => Object.keys(p.history!.days).length >= 4)); } });
+  assert.ok(updates > 1);
+});
+
+test('wallet history continuation publishes each pass without refreshing or relabelling fixed-block balances', async () => {
+  const head = chain.v4Deployment + 300100n, mock = fixture({ head, historyMint: head - 300000n, owners: { '1': wallet, '2': wallet } });
+  const storage = memoryStorage(), store = new HistoryStore(storage), signal = new AbortController().signal, budget = new RequestBudget(1e12);
+  const [initial] = await loadWallets({ wallets: [{ wallet }], networkIds: [1], publicRPC: true, key: '', signal, storage, historyStore: store, trackClaimed: true, budget, fetcher: mock.fetcher, update: () => {}, progress: () => {} });
+  assert.ok(initial.positions.some(p => p.history?.status === 'syncing'));
+  const headCalls = mock.calls.filter(c => c.method === 'eth_blockNumber').length;
+  let latest = initial, updates = 0;
+  await syncWalletHistories({ wallets: [{ snapshot: initial, hidden: [] }], publicRPC: true, key: '', signal, store, trackClaimed: true, budget, fetcher: mock.fetcher, progress: () => {}, update: snapshot => { updates++; latest = snapshot; assert.equal(snapshot.updatedAt, initial.updatedAt); assert.equal(snapshot.chains![0].block, head.toString()); assert.deepEqual(snapshot.positions.map(p => [p.id, p.version, p.valueUSD, p.feesUSD]), initial.positions.map(p => [p.id, p.version, p.valueUSD, p.feesUSD])); } });
+  assert.ok(updates > 1); assert.ok(latest.positions.filter(p => p.version === 3).every(p => p.history!.status === 'complete'));
+  assert.equal(mock.calls.filter(c => c.method === 'eth_blockNumber').length, headCalls, 'continuation never restarts a portfolio refresh');
+  assert.equal(latest.positions.filter(p => p.version === 4).every(p => Object.keys(p.history!.days).length === 0), true, 'the same fixed block never fabricates v4 observation intervals');
 });

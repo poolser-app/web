@@ -2,7 +2,7 @@ import { keccak256, stringToHex, toHex } from 'viem';
 import type { Address } from 'viem';
 import { poolAbi, v3Abi } from './contracts.ts';
 import { feeGrowthInside } from './math.ts';
-import { aborted, call, Reader, RpcError, value } from './rpc.ts';
+import { aborted, call, delay, Reader, RpcError, value } from './rpc.ts';
 import { dayKey, dayStarts, earnedGrowth, spreadObserved, timeZone } from './historyMath.ts';
 import { attachHistory, emptyHistory, fingerprint, historyPositionKey, pruneHistory } from './historyStore.ts';
 import type { HistoryCache, HistoryEntry, HistoryStore, Scan } from './historyStore.ts';
@@ -14,29 +14,30 @@ export const historyTopics = {
   decrease: keccak256(stringToHex('DecreaseLiquidity(uint256,uint128,uint256,uint256)')),
 };
 type Header = { number: string; hash: string; timestamp: string };
-type FeeEvent = { kind: keyof typeof historyTopics; block: bigint; index: bigint; amount0: bigint; amount1: bigint };
+type FeeEvent = { id: string; kind: keyof typeof historyTopics; block: bigint; index: bigint; amount0: bigint; amount1: bigint };
 const hexUint = (v: unknown): v is string => typeof v === 'string' && /^0x[0-9a-f]+$/i.test(v);
 export async function blockHeader(reader: Reader, block: bigint): Promise<Header> {
   const h = await reader.rpc.request<Header>('eth_getBlockByNumber', [toHex(block), false]);
   if (!h || !hexUint(h.number) || BigInt(h.number) !== block || !/^0x[0-9a-f]{64}$/i.test(h.hash) || !hexUint(h.timestamp) || BigInt(h.timestamp) > BigInt(Math.floor(Date.now() / 1000) + 60)) throw new RpcError('Block history is unavailable or invalid.', 'invalid');
   return h;
 }
-export function parseFeeEvents(logs: unknown, reader: Reader, id: string, from: bigint, to: bigint): FeeEvent[] {
+export function parseFeeEvents(logs: unknown, reader: Reader, id: string | readonly string[], from: bigint, to: bigint): FeeEvent[] {
   if (!Array.isArray(logs) || logs.length > 10_000) throw new RpcError('Fee history exceeded the event limit. Progress was not advanced.', 'range');
+  const allowed = new Set((typeof id === 'string' ? [id] : id).map(id => toHex(BigInt(id), { size: 32 }).toLowerCase()));
   const seen = new Set<string>();
   return logs.map(log => {
     const kind = (Object.keys(historyTopics) as (keyof typeof historyTopics)[]).find(kind => historyTopics[kind] === log?.topics?.[0]?.toLowerCase());
     if (!kind || log.address?.toLowerCase() !== reader.chain.v3?.toLowerCase() || log.removed || !Array.isArray(log.topics) || log.topics.length !== 2 ||
-      log.topics[1]?.toLowerCase() !== toHex(BigInt(id), { size: 32 }).toLowerCase() || !hexUint(log.blockNumber) || BigInt(log.blockNumber) < from || BigInt(log.blockNumber) > to ||
+      !allowed.has(log.topics[1]?.toLowerCase()) || !hexUint(log.blockNumber) || BigInt(log.blockNumber) < from || BigInt(log.blockNumber) > to ||
       !hexUint(log.logIndex) || !/^0x[0-9a-f]{192}$/i.test(log.data) || !/^0x[0-9a-f]{64}$/i.test(log.blockHash)) throw new RpcError('Fee history returned an unexpected event. Progress was not advanced.', 'invalid');
     const key = `${log.blockNumber}:${log.logIndex}`;
     if (seen.has(key)) throw new RpcError('Fee history returned duplicate events. Progress was not advanced.', 'invalid');
     seen.add(key);
-    return { kind, block: BigInt(log.blockNumber), index: BigInt(log.logIndex), amount0: BigInt(`0x${log.data.slice(66, 130)}`), amount1: BigInt(`0x${log.data.slice(130, 194)}`) };
+    return { id: BigInt(log.topics[1]).toString(), kind, block: BigInt(log.blockNumber), index: BigInt(log.logIndex), amount0: BigInt(`0x${log.data.slice(66, 130)}`), amount1: BigInt(`0x${log.data.slice(130, 194)}`) };
   }).sort((a, b) => a.block === b.block ? a.index < b.index ? -1 : a.index > b.index ? 1 : 0 : a.block < b.block ? -1 : 1);
 }
-async function feeEvents(reader: Reader, id: string, from: bigint, to: bigint) {
-  const logs = await reader.rpc.request('eth_getLogs', [{ address: reader.chain.v3, fromBlock: toHex(from), toBlock: toHex(to), topics: [Object.values(historyTopics), toHex(BigInt(id), { size: 32 })] }]);
+async function feeEvents(reader: Reader, id: string | readonly string[], from: bigint, to: bigint) {
+  const logs = await reader.rpc.request('eth_getLogs', [{ address: reader.chain.v3, fromBlock: toHex(from), toBlock: toHex(to), topics: [Object.values(historyTopics), typeof id === 'string' ? toHex(BigInt(id), { size: 32 }) : id.map(id => toHex(BigInt(id), { size: 32 }))] }]);
   return parseFeeEvents(logs, reader, id, from, to);
 }
 export function applyFeeEvents(scan: Scan, events: FeeEvent[]) {
@@ -97,30 +98,59 @@ async function findCreation(reader: Reader, p: Position, scan: Scan, checkpoint:
   }
   if (BigInt(scan.search.high) - BigInt(scan.search.low) === 1n) { scan.creation = scan.search.high; delete scan.search; checkpoint(); }
 }
-async function scanClaims(reader: Reader, p: Position, entry: HistoryEntry, checkpoint: () => void, work: { windows: number; mintReads: number }) {
+type Continuation = { blockedClaims: Set<string>; visitedClaims: Set<string>; visitedDaily: Set<string>; pendingClaims: Set<string>; pendingDaily: Set<string> };
+const newContinuation = (): Continuation => ({ blockedClaims: new Set(), visitedClaims: new Set(), visitedDaily: new Set(), pendingClaims: new Set(), pendingDaily: new Set() });
+async function scanClaims(reader: Reader, positions: Position[], cache: HistoryCache, checkpoint: () => void, work: { windows: number; mintReads: number }, continuation: Continuation) {
   const head = reader.block, deployment = BigInt(reader.chain.v3Deployment!);
-  const scan = entry.scan ??= { ceiling: head.toString(), through: head.toString(), creation: null, earliest: null, openedAt: null, collected: ['0', '0'], withdrawn: ['0', '0'], chunk: 10_000 };
-  // An archive failure falls back to contiguous logs all the way to deployment.
-  try { await findCreation(reader, p, scan, checkpoint, work); } catch { aborted(reader.rpc.signal); }
-  const lower = scan.creation === null ? deployment : BigInt(scan.creation);
+  const entries = positions.filter(p => !continuation.blockedClaims.has(p.id)).map(p => {
+    const entry = cache.positions[historyPositionKey(p)];
+    const scan = entry.scan ??= { ceiling: head.toString(), through: head.toString(), creation: null, earliest: null, openedAt: null, collected: ['0', '0'], withdrawn: ['0', '0'], chunk: 10_000 };
+    delete entry.claimsError; continuation.visitedClaims.add(p.id);
+    return { p, entry, scan };
+  });
+  for (const { p, scan } of entries) {
+    try { await findCreation(reader, p, scan, checkpoint, work); } catch { aborted(reader.rpc.signal); }
+  }
+  const lower = (scan: Scan) => scan.creation === null ? deployment : BigInt(scan.creation);
   while (work.windows > 0) {
-    const forward = BigInt(scan.through) < head;
-    if (!forward && (scan.ceiling === null || BigInt(scan.ceiling) < lower)) { scan.ceiling = null; break; }
-    const from = forward ? BigInt(scan.through) + 1n : BigInt(scan.ceiling!) - BigInt(scan.chunk) + 1n > lower ? BigInt(scan.ceiling!) - BigInt(scan.chunk) + 1n : lower;
-    const to = forward ? from + BigInt(scan.chunk) - 1n < head ? from + BigInt(scan.chunk) - 1n : head : BigInt(scan.ceiling!);
-    let events: FeeEvent[];
+    for (const { scan } of entries) if (scan.ceiling !== null && BigInt(scan.ceiling) < lower(scan)) scan.ceiling = null;
+    const forward = entries.filter(e => BigInt(e.scan.through) < head);
+    const pending = forward.length ? forward : entries.filter(e => e.scan.ceiling !== null);
+    if (!pending.length) break;
+    const chunk = Math.min(...pending.map(e => e.scan.chunk));
+    const edge = pending.map(e => BigInt(forward.length ? e.scan.through : e.scan.ceiling!)).reduce((a, b) => forward.length ? a < b ? a : b : a > b ? a : b);
+    const from = forward.length ? edge + 1n : edge - BigInt(chunk) + 1n > deployment ? edge - BigInt(chunk) + 1n : deployment;
+    const to = forward.length ? from + BigInt(chunk) - 1n < head ? from + BigInt(chunk) - 1n : head : edge;
+    const batch = pending.filter(e => forward.length ? BigInt(e.scan.through) < to : BigInt(e.scan.ceiling!) >= from && lower(e.scan) <= to);
     work.windows--;
-    try { events = await feeEvents(reader, p.id, from, to); }
-    catch (error) { if (error instanceof RpcError && error.kind === 'range' && scan.chunk > 1) { scan.chunk = Math.max(1, Math.floor(scan.chunk / 2)); checkpoint(); continue; } throw error; }
+    let events: FeeEvent[];
+    try { events = await feeEvents(reader, batch.map(e => e.p.id), from, to); }
+    catch (error) {
+      aborted(reader.rpc.signal);
+      if (error instanceof RpcError && error.kind === 'range' && chunk > 1) { batch.forEach(e => { e.scan.chunk = Math.max(1, Math.floor(chunk / 2)); }); checkpoint(); continue; }
+      for (const { p, entry, scan } of entries) { if (scan.ceiling === null && scan.through === head.toString()) continue; entry.claimsError = error instanceof RpcError ? error.message : 'Claimed history could not finish. Refresh to retry.'; continuation.blockedClaims.add(p.id); continuation.pendingClaims.delete(p.id); }
+      checkpoint(); return continuation.pendingClaims.size > 0;
+    }
     aborted(reader.rpc.signal);
-    applyFeeEvents(scan, events);
-    if (forward) scan.through = to.toString(); else scan.ceiling = from <= lower ? null : (from - 1n).toString();
+    // Each NFT keeps its own contiguous cursors; overlap from an older cache is never counted twice.
+    for (const { p, scan } of batch) {
+      applyFeeEvents(scan, events.filter(e => e.id === p.id && (forward.length ? e.block > BigInt(scan.through) : e.block <= BigInt(scan.ceiling!) && e.block >= lower(scan))));
+      if (forward.length) scan.through = to.toString(); else scan.ceiling = from <= lower(scan) ? null : (from - 1n).toString();
+    }
     checkpoint();
   }
-  if (scan.ceiling === null && scan.through === head.toString() && scan.openedAt === null) {
-    const creation = scan.creation ?? scan.earliest;
-    if (creation !== null) { scan.openedAt = Number(BigInt((await blockHeader(reader, BigInt(creation))).timestamp)) * 1000; checkpoint(); }
+  for (const { p, entry, scan } of entries) {
+    if (scan.ceiling === null && scan.through === head.toString() && scan.openedAt === null) {
+      const creation = scan.creation ?? scan.earliest;
+      if (creation !== null) {
+        try { scan.openedAt = Number(BigInt((await blockHeader(reader, BigInt(creation))).timestamp)) * 1000; }
+        catch (error) { aborted(reader.rpc.signal); entry.claimsError = error instanceof RpcError ? error.message : 'Opening date could not be read. Refresh to retry.'; continuation.blockedClaims.add(p.id); }
+        checkpoint();
+      }
+    }
   }
+  for (const { p, scan } of entries) { if (!continuation.blockedClaims.has(p.id) && (scan.ceiling !== null || BigInt(scan.through) < head)) continuation.pendingClaims.add(p.id); else continuation.pendingClaims.delete(p.id); }
+  return continuation.pendingClaims.size > 0;
 }
 
 export function observeV4(entry: HistoryEntry, p: Position, at: number, block: bigint) {
@@ -138,14 +168,15 @@ export function observeV4(entry: HistoryEntry, p: Position, at: number, block: b
 }
 
 async function dailyV3(reader: Reader, p: Position, entry: HistoryEntry, cache: HistoryCache, headTime: number, checkpoint: () => void, work: { boundaries: number; dailyWindows: number }) {
+  let pending = false;
   const starts = dayStarts(headTime, 30), deployment = BigInt(reader.chain.v3Deployment!);
   for (const [index, date] of starts.entries()) {
     const key = dayKey(date);
     const own = entry.days[key], older = starts[index + 1] && entry.days[dayKey(starts[index + 1])];
     // Finished neighbouring days retain raw totals; their dense endpoint snapshots can be discarded.
     if (index > 0 && own && !own.partial && (index === starts.length - 1 || older && !older.partial)) { delete entry.boundaries[key]; continue; }
-    if (entry.boundaries[key]) continue;
-    if (work.boundaries <= 0) break;
+    if (entry.boundaries[key]) { if (entry.boundaries[key].growth === null) break; continue; }
+    if (work.boundaries <= 0) { pending = true; break; }
     work.boundaries--;
     const block = cache.dayBlocks[key] ? BigInt(cache.dayBlocks[key]) : await firstBlockAt(reader, date.getTime(), deployment, headTime);
     cache.dayBlocks[key] = block.toString();
@@ -161,6 +192,7 @@ async function dailyV3(reader: Reader, p: Position, entry: HistoryEntry, cache: 
       }
     }
     entry.boundaries[key] = { block: block.toString(), growth }; checkpoint();
+    if (growth === null) break;
   }
   for (let index = 0; index < starts.length; index++) {
     const key = dayKey(starts[index]), start = entry.boundaries[key];
@@ -187,19 +219,22 @@ async function dailyV3(reader: Reader, p: Position, entry: HistoryEntry, cache: 
       }
       check.next = (top + 1n).toString(); checkpoint();
     }
-    if (BigInt(check.next) <= to) continue;
+    if (BigInt(check.next) <= to) { pending = true; continue; }
     const ambiguous = check.changes > 1 || (start.growth === null || start.growth.liquidity !== end.growth.liquidity) && check.changes !== 1 || check.lastChange !== null && check.lastCollect !== null && BigInt(check.lastCollect) >= BigInt(check.lastChange);
     const earned = ambiguous ? null : earnedGrowth(start.growth, end.growth);
     if (!earned) { entry.notice = 'Some on-chain days contain ambiguous liquidity changes or reinitialised ticks and remain unavailable.'; continue; }
     entry.days[key] = { raw0: earned[0].toString(), raw1: earned[1].toString(), partial: index === 0, source: 'chain' }; checkpoint();
   }
+  return pending;
 }
 
-export async function refreshHistory(options: { reader: Reader; wallet: Address; positions: Position[]; store: HistoryStore; trackClaimed: boolean; hidden: readonly string[]; ownershipComplete?: boolean; progress: (p: Progress) => void }) {
+export async function refreshHistory(options: { reader: Reader; wallet: Address; positions: Position[]; store: HistoryStore; trackClaimed: boolean; hidden: readonly string[]; ownershipComplete?: boolean; continuation?: Continuation; progress: (p: Progress) => void }) {
   const { reader, wallet, positions, store, trackClaimed } = options;
+  const continuation = options.continuation ?? newContinuation();
+  let pending = false;
   const loaded = store.load(wallet, reader.chain.id), warnings = new Set<string>(loaded.warning ? [loaded.warning] : []);
   let cache = loaded.cache;
-  if (cache.anchor && BigInt(cache.anchor.block) > reader.block) return { positions: positions.map(p => attachHistory(p, emptyHistory(), reader.block.toString(), trackClaimed)), warnings: [...warnings, 'The node is behind saved fee history. History was not rewound.'] };
+  if (cache.anchor && BigInt(cache.anchor.block) > reader.block) return { pending: false, positions: positions.map(p => { const result = attachHistory(p, emptyHistory(), reader.block.toString(), trackClaimed); if (result.history?.status === 'syncing') result.history.syncState = 'paused'; return result; }), warnings: [...warnings, 'The node is behind saved fee history. History was not rewound.'] };
   const excluded = new Set(options.hidden);
   const eligible = positions.filter(p => /^\d+$/.test(p.id) && p.pool && !excluded.has(`${wallet.toLowerCase()}:${p.chainId}:v${p.version}:${p.id}`));
   const current = new Set(eligible.map(historyPositionKey));
@@ -214,7 +249,7 @@ export async function refreshHistory(options: { reader: Reader; wallet: Address;
   }
   if (!eligible.length) {
     const warning = store.save(wallet, reader.chain.id, cache, reader.rpc.signal); if (warning) warnings.add(warning);
-    return { positions: positions.map(p => attachHistory(p, cache, reader.block.toString(), trackClaimed)), warnings: [...warnings] };
+    return { pending: false, positions: positions.map(p => attachHistory(p, cache, reader.block.toString(), trackClaimed)), warnings: [...warnings] };
   }
   let head: Header;
   try {
@@ -227,13 +262,18 @@ export async function refreshHistory(options: { reader: Reader; wallet: Address;
   } catch (error) {
     aborted(reader.rpc.signal);
     warnings.add(error instanceof RpcError ? error.message : 'Fee history is unavailable. Refresh to retry.');
-    return { positions: positions.map(p => ({ ...p, history: { status: p.version === 4 ? 'untracked' as const : trackClaimed ? 'syncing' as const : 'disabled' as const, claimed: null, openedAt: null, days: {}, timeZone: timeZone() } })), warnings: [...warnings] };
+    return { pending: false, positions: positions.map(p => ({ ...p, history: { syncState: 'blocked' as const, notice: error instanceof RpcError ? error.message : 'Fee history is unavailable. Refresh to retry.', status: p.version === 4 ? 'untracked' as const : trackClaimed ? 'syncing' as const : 'disabled' as const, claimed: null, openedAt: null, days: {}, timeZone: timeZone() } })), warnings: [...warnings] };
   }
   const headTime = Number(BigInt(head.timestamp)) * 1000;
   if (cache.timeZone !== timeZone()) { cache.timeZone = timeZone(); cache.dayBlocks = {}; for (const entry of Object.values(cache.positions)) { entry.days = {}; entry.boundaries = {}; delete entry.checks; delete entry.observation; } warnings.add('Time zone changed. Daily history is rebuilding for local midnights.'); }
   cache.anchor = { block: reader.block.toString(), hash: head.hash };
   pruneHistory(cache, headTime);
-  const checkpoint = () => { const warning = store.save(wallet, reader.chain.id, cache, reader.rpc.signal); if (warning) warnings.add(warning); };
+  const checkpoint = () => {
+    const warning = store.save(wallet, reader.chain.id, cache, reader.rpc.signal); if (warning) warnings.add(warning);
+    const histories = eligible.filter(p => p.version === 3).map(p => attachHistory(p, cache, reader.block.toString(), trackClaimed).history!);
+    const complete = histories.filter(h => h.status === 'complete').length;
+    options.progress({ phase: trackClaimed && complete < histories.length ? `Fee history · ${complete}/${histories.length} claimed histories complete` : 'Syncing daily fee history' });
+  };
   const work = { windows: 12, mintReads: 32, boundaries: 4, dailyWindows: 8 };
   const offset = cache.cursor % eligible.length;
   const ordered = [...eligible.slice(offset), ...eligible.slice(0, offset)];
@@ -244,27 +284,53 @@ export async function refreshHistory(options: { reader: Reader; wallet: Address;
     if (Object.keys(cache.positions).length < 500 || cache.positions[id]) { cache.positions[id] = entry; entry.lastSeenAt = Date.now(); observeV4(entry, p, headTime, reader.block); }
     else warnings.add('History is limited to 500 active positions per wallet/network. Additional positions remain unavailable.');
   }
-  for (const p of ordered.filter(p => p.version === 3).slice(0, 12)) {
-    aborted(reader.rpc.signal);
+  const v3 = ordered.filter(p => p.version === 3 && !p.errors.length && p.growth);
+  for (const p of v3) {
     const id = historyPositionKey(p);
-    if (Object.keys(cache.positions).length >= 500 && !cache.positions[id]) { warnings.add('History is limited to 500 active positions per wallet/network. Additional positions remain unavailable.'); break; }
-    const entry = cache.positions[id]?.fingerprint === fingerprint(p) ? cache.positions[id] : { fingerprint: fingerprint(p), days: {}, boundaries: {} };
-    cache.positions[id] = entry;
-    entry.lastSeenAt = Date.now();
-    if (p.errors.length || !p.growth) { entry.notice = 'Position fee growth is unavailable. History will retry on a successful refresh.'; continue; }
-    if ((entry.retryAfter ?? 0) <= Date.now()) delete entry.notice;
-    options.progress({ phase: trackClaimed ? 'Syncing v3 claimed and daily fees' : 'Syncing v3 daily fees' });
-    if (trackClaimed) {
-      try { await scanClaims(reader, p, entry, checkpoint, work); }
-      catch (error) { aborted(reader.rpc.signal); entry.notice = error instanceof RpcError ? error.message : 'Claimed history could not finish. Refresh to resume.'; }
-    }
+    if (Object.keys(cache.positions).length >= 500 && !cache.positions[id]) { warnings.add('History is limited to 500 active positions per wallet/network. Additional positions remain unavailable.'); continue; }
+    cache.positions[id] = cache.positions[id]?.fingerprint === fingerprint(p) ? cache.positions[id] : { fingerprint: fingerprint(p), days: {}, boundaries: {} };
+    cache.positions[id].lastSeenAt = Date.now();
+  }
+  const tracked = v3.filter(p => cache.positions[historyPositionKey(p)]);
+  if (trackClaimed) pending ||= await scanClaims(reader, tracked.slice(0, 50), cache, checkpoint, work, continuation);
+  if (trackClaimed && tracked.slice(50).some(p => !continuation.visitedClaims.has(p.id))) pending = true;
+  for (const p of tracked.slice(0, 12)) {
+    aborted(reader.rpc.signal); continuation.visitedDaily.add(p.id);
+    const entry = cache.positions[historyPositionKey(p)];
     if ((entry.retryAfter ?? 0) <= Date.now()) {
-      try { await dailyV3(reader, p, entry, cache, headTime, checkpoint, work); delete entry.retryAfter; }
-      catch (error) { aborted(reader.rpc.signal); entry.retryAfter = Date.now() + 3_600_000; entry.notice = error instanceof RpcError ? error.message : 'Daily on-chain history is unavailable.'; }
+      delete entry.notice;
+      try { if (await dailyV3(reader, p, entry, cache, headTime, checkpoint, work)) continuation.pendingDaily.add(p.id); else continuation.pendingDaily.delete(p.id); delete entry.retryAfter; }
+      catch (error) { aborted(reader.rpc.signal); continuation.pendingDaily.delete(p.id); entry.retryAfter = Date.now() + 3_600_000; entry.notice = error instanceof RpcError ? error.message : 'Daily on-chain history is unavailable.'; }
     }
   }
+  pending ||= continuation.pendingClaims.size > 0 || continuation.pendingDaily.size > 0;
+  if (tracked.slice(12).some(p => !continuation.visitedDaily.has(p.id))) pending = true;
+  const syncing = tracked.filter(p => { const scan = cache.positions[historyPositionKey(p)].scan; return trackClaimed && (scan?.ceiling !== null || scan?.through !== reader.block.toString()); }).length;
+  options.progress({ phase: `Fee history · ${trackClaimed && syncing > 0 ? `${tracked.length - syncing}/${tracked.length} claimed histories complete` : 'daily backfill'}` });
   // A mid-refresh reorg invalidates every historical read anchored to the original head.
-  if ((await blockHeader(reader, reader.block)).hash.toLowerCase() !== head.hash.toLowerCase()) { cache = emptyHistory(); warnings.add('The chain changed during history reads. History was discarded and will rebuild on Refresh.'); }
+  if ((await blockHeader(reader, reader.block)).hash.toLowerCase() !== head.hash.toLowerCase()) { cache = emptyHistory(); pending = false; warnings.add('The chain changed during history reads. History was discarded and will rebuild on Refresh.'); }
   pruneHistory(cache, headTime); checkpoint();
-  return { positions: positions.map(p => attachHistory(p, cache, reader.block.toString(), trackClaimed)), warnings: [...warnings] };
+  return { pending, positions: positions.map(p => attachHistory(p, cache, reader.block.toString(), trackClaimed)), warnings: [...warnings] };
+}
+
+
+// Continue finite work against the original fixed block; this never polls new balances/prices.
+export async function syncHistory(options: Parameters<typeof refreshHistory>[0] & { update: (result: Awaited<ReturnType<typeof refreshHistory>>) => void }) {
+  const continuation = newContinuation();
+  const cursor = () => {
+    const cache = options.store.load(options.wallet, options.reader.chain.id).cache;
+    return JSON.stringify({ cursor: cache.cursor, dayBlocks: cache.dayBlocks, positions: Object.fromEntries(Object.entries(cache.positions).map(([id, e]) => [id, { scan: e.scan, boundaries: e.boundaries, days: e.days, checks: e.checks }])) });
+  };
+  for (;;) {
+    aborted(options.reader.rpc.signal);
+    const before = cursor(), result = await refreshHistory({ ...options, continuation });
+    aborted(options.reader.rpc.signal);
+    if (result.pending && cursor() === before) {
+      const pause = (p: Position): Position => p.history?.status === 'syncing' && p.history.syncState !== 'blocked' ? { ...p, history: { ...p.history, syncState: 'paused' } } : p;
+      options.update({ ...result, pending: false, positions: result.positions.map(pause), warnings: [...result.warnings, 'History made no checkpoint progress. Refresh to retry.'] }); return;
+    }
+    options.update(result);
+    if (!result.pending) return;
+    await delay(0, options.reader.rpc.signal);
+  }
 }

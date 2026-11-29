@@ -15,7 +15,7 @@ export const growthAt = (block: bigint, liquidity = 1000n): Growth => ({ liquidi
 export function historyPosition(version: 3 | 4 = 3): Position {
   return { id: '1', version, chainId: 1, pool: '0x0000000000000000000000000000000000000033', token0: { address: usdc, symbol: 'USDC', decimals: 6, price: 1 }, token1: { address: weth, symbol: 'WETH', decimals: 18, price: 3200 }, lower: -100, upper: 100, tick: 0, liquidity: '1000', fee: 500, amount0: 1000, amount1: 0, fees0: 2, fees1: 0, feesUSD: 2, valueUSD: 1000, errors: [], growth: growthAt(100n) };
 }
-export function historyFixture(options: { maximumRange?: bigint; archiveFailure?: boolean; mintedAt?: bigint; events?: { kind: keyof typeof historyTopics; block: bigint; amount0?: bigint; amount1?: bigint }[] } = {}) {
+export function historyFixture(options: { maximumRange?: bigint; blockSeconds?: number; logsFailure?: boolean; archiveFailure?: boolean; mintedAt?: bigint; events?: { kind: keyof typeof historyTopics; block: bigint; id?: string; amount0?: bigint; amount1?: bigint }[] } = {}) {
   let head = 100n, fork = 0n, requestCount = 0;
   const seen: { method: string; params: unknown[] }[] = [];
   let onRequest: ((method: string, params: unknown[], count: number) => void) | undefined;
@@ -45,16 +45,18 @@ export function historyFixture(options: { maximumRange?: bigint; archiveFailure?
     const error = (message: string, code = -32602) => Response.json({ jsonrpc: '2.0', id, error: { message, code } });
     let result: unknown;
     if (method === 'eth_getBlockByNumber') {
-      const block = BigInt(params[0]); result = { number: toHex(block), hash: hashAt(block), timestamp: toHex(BigInt(epoch / 1000) + block * 3600n) };
+      const block = BigInt(params[0]); result = { number: toHex(block), hash: hashAt(block), timestamp: toHex(BigInt(epoch / 1000) + block * BigInt(options.blockSeconds ?? 3600)) };
     } else if (method === 'eth_call') {
       const block = BigInt(params[1]);
       if (options.archiveFailure && block < head) return error('missing trie node', -32000);
       try { result = dispatch(params[0].to, params[0].data, block); } catch { return error('execution reverted', 3); }
     } else if (method === 'eth_getLogs') {
       const f = params[0], from = BigInt(f.fromBlock), to = BigInt(f.toBlock);
+      if (options.logsFailure) return error('archive access requires upgrade', -32000);
       if (options.maximumRange && to - from + 1n > options.maximumRange) return error('block range too large');
-      const events = options.events ?? [{ kind: 'increase' as const, block: mint }, { kind: 'decrease' as const, block: 60n, amount0: 1_000_000n }, { kind: 'collect' as const, block: 61n, amount0: 1_400_000n, amount1: 1000000000000000n }];
-      result = events.filter(e => e.block >= from && e.block <= to).map((e, i) => ({ address: historyNetwork.v3, topics: [historyTopics[e.kind], toHex(1n, { size: 32 })], data: `0x${toHex(0n, { size: 32 }).slice(2)}${toHex(e.amount0 ?? 0n, { size: 32 }).slice(2)}${toHex(e.amount1 ?? 0n, { size: 32 }).slice(2)}`, blockNumber: toHex(e.block), logIndex: toHex(i), blockHash: hashAt(e.block) }));
+      const events: NonNullable<typeof options.events> = options.events ?? [{ kind: 'increase' as const, block: mint }, { kind: 'decrease' as const, block: 60n, amount0: 1_000_000n }, { kind: 'collect' as const, block: 61n, amount0: 1_400_000n, amount1: 1000000000000000n }];
+      const allowed = new Set((Array.isArray(f.topics[1]) ? f.topics[1] : [f.topics[1]]).map((id: string) => BigInt(id).toString()));
+      result = events.map((e, i) => ({ ...e, index: i })).filter(e => e.block >= from && e.block <= to && allowed.has(e.id ?? '1')).map(e => ({ address: historyNetwork.v3, topics: [historyTopics[e.kind], toHex(BigInt(e.id ?? '1'), { size: 32 })], data: `0x${toHex(0n, { size: 32 }).slice(2)}${toHex(e.amount0 ?? 0n, { size: 32 }).slice(2)}${toHex(e.amount1 ?? 0n, { size: 32 }).slice(2)}`, blockNumber: toHex(e.block), logIndex: toHex(e.index), blockHash: hashAt(e.block) }));
     } else throw new Error(`Missing fixture method ${method}`);
     return Response.json({ jsonrpc: '2.0', id, result });
   };

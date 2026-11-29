@@ -9,6 +9,12 @@ import type { HistoryStore } from './historyStore.ts';
 
 export const positionKey = (wallet: string, chainId: number, version: 3 | 4, id: string) => `${wallet.toLowerCase()}:${chainId}:v${version}:${id}`;
 
+async function settleWorkers(work: Promise<unknown>[]) {
+  const results = await Promise.allSettled(work);
+  const failed = results.find(r => r.status === 'rejected');
+  if (failed?.status === 'rejected') throw failed.reason;
+}
+
 type NetworkLoadOptions = Parameters<typeof loadNetworks>[0];
 
 export async function loadWallets(options: Omit<NetworkLoadOptions, 'wallet' | 'previous' | 'update' | 'progress'> & {
@@ -16,7 +22,7 @@ export async function loadWallets(options: Omit<NetworkLoadOptions, 'wallet' | '
   update: (wallet: Address, snapshot: Snapshot) => void;
   progress: (wallet: Address, progress: Progress) => void;
 }): Promise<Snapshot[]> {
-  const budget = options.budget ?? new RequestBudget(options.creditsPerSecond);
+  const budget = options.budget ?? new RequestBudget(options.settings?.credits ?? options.creditsPerSecond, options.settings?.concurrency);
   return Promise.all(options.wallets.map(({ wallet, previous, hidden }) => loadNetworks({ ...options, wallet, previous, hidden, budget,
     update: snapshot => options.update(wallet, snapshot),
     progress: progress => options.progress(wallet, progress),
@@ -28,10 +34,10 @@ export async function loadNetworks(options: {
   signal: AbortSignal; storage: StorageLike | null; previous?: Snapshot | null;
   update: (snapshot: Snapshot) => void; progress: (progress: Progress) => void;
   fetcher?: typeof fetch; budget?: RequestBudget; creditsPerSecond?: number;
-  historyStore?: HistoryStore; trackClaimed?: boolean; hidden?: readonly string[];
+  historyStore?: HistoryStore; trackClaimed?: boolean; hidden?: readonly string[]; rpcError?: (kind: RpcError['kind']) => void; settings?: import('./operations.ts').Operations;
 }): Promise<Snapshot> {
   if (!validSelection(options.networkIds)) throw new RpcError('Select at least one supported network.', 'invalid');
-  const budget = options.budget ?? new RequestBudget(options.creditsPerSecond);
+  const budget = options.budget ?? new RequestBudget(options.settings?.credits ?? options.creditsPerSecond, options.settings?.concurrency);
   const previous = options.previous && !options.previous.demo && options.previous.wallet.toLowerCase() === options.wallet.toLowerCase() ? options.previous : null;
   const states: ChainState[] = options.networkIds.map(chainId => {
     const old = previous?.chains?.find(s => s.chainId === chainId);
@@ -71,12 +77,12 @@ export async function loadNetworks(options: {
 
 export async function syncWalletHistories(options: {
   wallets: { snapshot: Snapshot; hidden: readonly string[] }[]; publicRPC: boolean; key: string;
-  signal: AbortSignal; store: HistoryStore; trackClaimed: boolean; budget: RequestBudget; fetcher?: typeof fetch;
+  signal: AbortSignal; store: HistoryStore; trackClaimed: boolean; budget: RequestBudget; fetcher?: typeof fetch; rpcError?: (kind: RpcError['kind']) => void; settings?: import('./operations.ts').Operations;
   update: (snapshot: Snapshot) => void; progress: (wallet: Address, progress: Progress) => void;
 }) {
-  await Promise.all(options.wallets.map(async ({ snapshot, hidden }) => {
+  await settleWorkers(options.wallets.map(async ({ snapshot, hidden }) => {
     let current = snapshot;
-    await Promise.all((snapshot.chains ?? []).filter(c => c.block !== null && ['ready', 'partial'].includes(c.status)).map(async chain => {
+    await settleWorkers((snapshot.chains ?? []).filter(c => c.block !== null && ['ready', 'partial'].includes(c.status)).map(async chain => {
       const network = networkById(chain.chainId), endpoint = rpcEndpoint(network, options.publicRPC, options.key);
       if (!endpoint || !chain.positions.some(p => p.version === 3)) return;
       const publish = (positions: Snapshot['positions'], warnings: string[]) => {
@@ -86,7 +92,7 @@ export async function syncWalletHistories(options: {
         options.update(current);
       };
       try {
-        const reader = new Reader(new Rpc(endpoint, options.signal, { budget: options.budget, fetcher: options.fetcher }), BigInt(chain.block!), network);
+        const reader = new Reader(new Rpc(endpoint, options.signal, { budget: options.budget, fetcher: options.fetcher, onError: options.rpcError }), BigInt(chain.block!), network, options.settings);
         await syncHistory({ reader, wallet: snapshot.wallet, positions: chain.positions, store: options.store, trackClaimed: options.trackClaimed, hidden, ownershipComplete: chain.complete,
           progress: p => options.progress(snapshot.wallet, { ...p, chainId: chain.chainId, phase: `${network.name} · ${p.phase}` }),
           update: result => publish(result.positions, result.warnings),

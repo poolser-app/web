@@ -9,8 +9,8 @@ Audit baseline: [native 7c1e0ab](https://github.com/poolser-app/native/tree/7c1e
 | 3 | Pool references, 24h Volume/TVL/estimated yield, Assets/Position details and responsive Open in Uniswap action; later #4 supplies real dates/returns | [#9](https://github.com/poolser-app/web/issues/9) — merged into the prototype via PR #15 |
 | 4 | Named/reordered wallets, All Wallets allocation/cards/navigation, persisted snapshots, full filters/sorts, hide/restore/copy/context actions | [#3](https://github.com/poolser-app/web/issues/3) — merged into the prototype via PR #16 |
 | 5 | Opening dates, v3 claimed scans, v4 observations, 7/14/30D and Today charts, daily mini bars, realized/weighted APR and eligible pool-level values | [#4](https://github.com/poolser-app/web/issues/4) — merged into the prototype via PR #17 |
-| 6 | Original crest/eyes entrance/blinks, linear fee water and pouring/settling, reduced motion and visibility cancellation | [#10](https://github.com/poolser-app/web/issues/10) — implemented; review/merge pending |
-| 7 | Refresh/RPC/log settings, lifecycle/offline/reconnect, claimed tracking, theme/preferences, optional range alerts and sanitized diagnostics | [#11](https://github.com/poolser-app/web/issues/11) |
+| 6 | Original crest/eyes entrance/blinks, linear fee water and pouring/settling, reduced motion and visibility cancellation | [#10](https://github.com/poolser-app/web/issues/10) — merged into the prototype via PR #18 |
+| 7 | Refresh/RPC/log settings, lifecycle/offline/reconnect, claimed tracking, theme/preferences, optional range alerts and sanitized diagnostics | [#11](https://github.com/poolser-app/web/issues/11) — implemented; review pending |
 | 8 | Native Collect/card/batch review, wallet/network/account validation, simulation/gas, signing, pending/receipt and partial-failure reconciliation | [#5](https://github.com/poolser-app/web/issues/5) |
 | 9 | Native screenshot/wording and financial-state acceptance, desktop/mobile/enlarged text, keyboard/screen readers/contrast, browser matrix and production release | [#6](https://github.com/poolser-app/web/issues/6) |
 
@@ -57,4 +57,29 @@ Native baseline `7c1e0ab22bc952626d7dd18de14645c07ecacad6` was compared directly
 
 The browser ports both crest/eye sizes, the original crop/gaze and masking, satin edge, entrance timing/poses, sparse/hover blinks and bounded pouring/settling. It uses browser cubic interpolation, document visibility, viewport intersection, ResizeObserver and live reduced-motion media queries. The mounted summary owns one cancellable motion lifecycle; financial content is never delayed or transformed. Water reads the existing eligible return; no history, APR, price or pool-statistics calculation changes. All Wallets stays a separate gradient surface.
 
-[Brand guidance](BRAND.md#soft-crest-and-fee-water-motion-10) records geometry/timing and browser adaptations. [Validation](VALIDATION.md#soft-crest-and-fee-water-10) records actual checks/captures and browser/assistive-technology limits. Issue #10 remains open until an explicitly authorized merge; this change includes no merge, deployment, Collect, notifications or native implementation.
+[Brand guidance](BRAND.md#soft-crest-and-fee-water-motion-10) records geometry/timing and browser adaptations. [Validation](VALIDATION.md#soft-crest-and-fee-water-10) records actual checks/captures and browser/assistive-technology limits. Issue #10 was closed after the authorized PR #18 merge into the prototype; this change includes no merge, deployment, Collect, notifications or native implementation.
+
+## Operational settings, lifecycle, range alerts and diagnostics (#11)
+
+Compared native baseline `7c1e0ab22bc952626d7dd18de14645c07ecacad6`: `AppSettings`, `SettingsView`, `UniswapService` timer/network recovery/loading and bootstrap continuation, `NotificationService.rangeChanges`, `LogStore`/`LogsView`, and the native Settings/Logs captures. Native files are unchanged; shared identity stays pinned at `dc734b0`.
+
+| Native setting/behaviour | Browser implementation/adaptation |
+| --- | --- |
+| Refresh Interval | 1–120 min, default 10; visible/online only, measured after the complete balance/history cycle, without overlap |
+| RPC Credit Budget | 50–5000 credits/s, default 400; one retained start clock across wallets, networks, retries and workers |
+| Log Chunk Size | 1–10000 blocks, default 10000; clamps new and restored ownership/claimed/daily windows. Issue #11 explicitly allows 1; the native baseline UI clamps to 1000 |
+| v4 Log Concurrency | RPC Concurrency 1–8, default 3; a global in-flight cap across wallet/network RPC workers, without multiplying credits. Each contiguous scan stream stays ordered; no speculative window checkpoint gaps |
+| Bootstrap Chunks / Refresh | 5–200 successful v4 discovery windows per wallet/network, default 120; checkpoints and provider-driven shrinking remain resumable |
+| Track Claimed Fees | Existing explicit Save/Cancel preserved, off by default, with request-heavy history guidance and confirmed wallet-only reset |
+| Appearance and local controls | Immediate persistent System/Light/Dark; wallet/network/provider edits on Save. Separate local-only key Save/Forget design preserved; no Keychain claims |
+| Range changes | First fresh readable result establishes a baseline; unchanged results deduplicate; unreadable/hidden/removed/disabled positions drop out. Session baselines restart on reload/Save/exclusion changes |
+| Notification permission | Explicit Allow click, then saved opt-in; honest default/denied/unsupported/delivery-failure states. Generic notification content, no private portfolio context |
+| Refresh/error logs | Bounded 100-event session log, fixed sanitized error categories, Copy/Clear/Dismiss; no native raw request/response dumps |
+| Launch at Login | OS-specific; no browser imitation or install/PWA control |
+| Menu-bar source/flash | OS-specific; existing browser wallet navigation remains the equivalent viewing control |
+| Quit | OS-specific; closing/suspending the browser stops monitoring, without a fake Quit control |
+| WidgetKit/iOS background tasks | OS-specific; no web widget, push subscription or background/cloud service |
+
+The scheduler and motion controller observe the same document visibility independently for their own work; there is one network/history scheduler and no duplicated timer controller. History continuation keeps its original fixed block and timestamps. Cancelled workers fully settle before replacement; Pause persists through hide/reconnect for the current session. Existing claimed checkpoints/days survive suspension, while v4 observation baselines restart to avoid bridging unobserved gaps. Financial unknown/zero/partial/stale states, eligibility and All Wallets semantics are preserved.
+
+[Validation](VALIDATION.md#operational-settings-and-browser-lifecycle-11) records deterministic and actual Chromium evidence, fictional captures and remaining browser/platform coverage. This issue remains open pending an explicitly authorized merge into the prototype; this work does not merge PR #7, publish, deploy or change native code.

@@ -117,7 +117,7 @@ async function scanClaims(reader: Reader, positions: Position[], cache: HistoryC
     const forward = entries.filter(e => BigInt(e.scan.through) < head);
     const pending = forward.length ? forward : entries.filter(e => e.scan.ceiling !== null);
     if (!pending.length) break;
-    const chunk = Math.min(...pending.map(e => e.scan.chunk));
+    const chunk = Math.min(reader.logChunkSize, ...pending.map(e => e.scan.chunk));
     const edge = pending.map(e => BigInt(forward.length ? e.scan.through : e.scan.ceiling!)).reduce((a, b) => forward.length ? a < b ? a : b : a > b ? a : b);
     const from = forward.length ? edge + 1n : edge - BigInt(chunk) + 1n > deployment ? edge - BigInt(chunk) + 1n : deployment;
     const to = forward.length ? from + BigInt(chunk) - 1n < head ? from + BigInt(chunk) - 1n : head : edge;
@@ -208,7 +208,7 @@ async function dailyV3(reader: Reader, p: Position, entry: HistoryEntry, cache: 
     check.to = to.toString();
     // Verify every liquidity touch in resumable windows before using native's one-change formula.
     while (BigInt(check.next) <= to && work.dailyWindows > 0) {
-      const bottom = BigInt(check.next), top = bottom + BigInt(check.chunk) - 1n < to ? bottom + BigInt(check.chunk) - 1n : to;
+      const bottom = BigInt(check.next), top = bottom + BigInt(Math.min(check.chunk, reader.logChunkSize)) - 1n < to ? bottom + BigInt(Math.min(check.chunk, reader.logChunkSize)) - 1n : to;
       work.dailyWindows--;
       let events: FeeEvent[];
       try { events = await feeEvents(reader, p.id, bottom, top); }

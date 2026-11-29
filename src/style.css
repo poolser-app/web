@@ -368,3 +368,30 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 @media (pointer: coarse) { .chart-footer button { min-height: 44px; min-width: 44px; } }
 .history-progress { margin-top: 10px; color: var(--secondaryText); font-size: .75rem; line-height: 1.5; }
 .history-progress progress { display: block; width: 100%; height: 5px; accent-color: var(--barToday); margin-top: 4px; }
+
+.operation-fields { display: grid; gap: 10px; }
+.operation-fields label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.operation-fields label span { min-width: 0; }
+.operation-fields small { display: block; color: var(--secondaryText); font-size: .8rem; margin-top: 3px; }
+.operation-fields input { width: 110px; flex: 0 0 110px; min-height: 44px; font-variant-numeric: tabular-nums; }
+.monitor-notice { color: var(--secondaryText); font-size: .8rem; line-height: 1.5; margin: 20px 0 0; }
+.diagnostic-log { padding: 0; list-style: none; max-height: 45dvh; overflow-y: auto; }
+.diagnostic-log li { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid var(--cardLine); font-size: .85rem; line-height: 1.5; }
+.diagnostic-log time { font-variant-numeric: tabular-nums; color: var(--secondaryText); }
+@media (max-width: 440px) { .operation-fields label { flex-wrap: wrap; } .operation-fields input { flex-basis: 100%; width: 100%; } }
+
+.settings-dialog .dialog-header, .logs-dialog .dialog-header { position: sticky; top: -20px; z-index: 2; margin: -20px -20px 20px; padding: 12px 20px; background: var(--card); border-bottom: 1px solid var(--cardLine); }
+.settings-dialog .dialog-header button, .logs-dialog button { min-height: 44px; }
+.settings-dialog .dialog-header h2, .logs-dialog .dialog-header h2 { font-size: 1.125rem; }
+.settings-dialog form label, .settings-dialog form input, .settings-dialog form select, .settings-dialog form button { font-size: .8125rem; }
+.settings-dialog legend { font-size: .875rem; }
+.settings-dialog .field-note { font-size: .75rem; }
+.settings-dialog .operation-fields label { font-size: .8125rem; }
+.settings-dialog .operation-fields input { height: auto; min-height: 44px; padding: 10px 12px; }
+.settings-dialog form input[type="checkbox"] { min-height: 18px; }
+.app-footer { flex-wrap: wrap; }
+.app-footer > .text-button { min-height: 44px; }
+.settings-dialog form button, .settings-dialog .provider-option { min-height: 44px; }
+.settings-dialog .dialog-header button, .logs-dialog button { font-size: .8125rem; flex-shrink: 0; }
+.settings-dialog .data-settings, .logs-dialog .field-note { font-size: .75rem; }
+.settings-dialog .network-option small { font-size: .6875rem; }

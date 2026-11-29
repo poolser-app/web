@@ -131,15 +131,15 @@ async function loadV4(reader: Reader, ids: string[], prices: Prices): Promise<Po
   return [...await finish(reader, fields, prices), ...failed];
 }
 
-export async function loadPortfolio(options: { endpoint: string; wallet: Address; signal: AbortSignal; storage: StorageLike | null; progress: (p: Progress) => void; update: (s: Snapshot) => void; fetcher?: typeof fetch; creditsPerSecond?: number; chain?: Network; budget?: RequestBudget; historyStore?: HistoryStore; trackClaimed?: boolean; hidden?: readonly string[] }): Promise<Snapshot> {
+export async function loadPortfolio(options: { endpoint: string; wallet: Address; signal: AbortSignal; storage: StorageLike | null; progress: (p: Progress) => void; update: (s: Snapshot) => void; fetcher?: typeof fetch; creditsPerSecond?: number; chain?: Network; budget?: RequestBudget; historyStore?: HistoryStore; trackClaimed?: boolean; hidden?: readonly string[]; rpcError?: (kind: RpcError['kind']) => void; settings?: import('./operations.ts').Operations }): Promise<Snapshot> {
   const chain = options.chain ?? defaultChain;
   if (!supportsV3(chain) && !supportsV4(chain)) throw new RpcError('No supported Uniswap deployment on this network.', 'invalid');
-  const rpc = new Rpc(options.endpoint, options.signal, { fetcher: options.fetcher, creditsPerSecond: options.creditsPerSecond, budget: options.budget });
+  const rpc = new Rpc(options.endpoint, options.signal, { fetcher: options.fetcher, onError: options.rpcError, creditsPerSecond: options.creditsPerSecond, budget: options.budget ?? new RequestBudget(options.settings?.credits ?? options.creditsPerSecond, options.settings?.concurrency) });
   const prices = new Prices(options.signal, options.fetcher, chain);
   options.progress({ phase: `Checking ${chain.name} connection` });
   if (BigInt(await rpc.request<string>('eth_chainId')) !== BigInt(chain.id)) throw new RpcError(`RPC returned the wrong network. Expected ${chain.name} (chain ${chain.id}).`, 'invalid');
   const block = BigInt(await rpc.request<string>('eth_blockNumber'));
-  const reader = new Reader(rpc, block, chain);
+  const reader = new Reader(rpc, block, chain, options.settings);
   const versions = [supportsV3(chain) ? 3 : null, supportsV4(chain) ? 4 : null].filter(v => v !== null);
   const balances = await reader.batch(versions.map(v => call(v === 3 ? chain.v3! : chain.v4!, nftAbi, 'balanceOf', [options.wallet])));
   const warnings: string[] = [];

@@ -147,11 +147,13 @@ export function attachHistory(p: Position, cache: HistoryCache, block: string, t
   return { ...p, history: h };
 }
 export function hydrateHistory(snapshot: Snapshot, store: HistoryStore, trackClaimed: boolean): Snapshot {
+  const warnings = new Set(snapshot.warnings);
   const chains = snapshot.chains?.map(chain => {
     const { cache, warning } = store.load(snapshot.wallet, chain.chainId);
+    if (warning) warnings.add(warning);
     return { ...chain, positions: chain.positions.map(p => attachHistory(p, cache, chain.block ?? '', trackClaimed)), warnings: warning ? [...chain.warnings, warning] : chain.warnings };
   });
-  return chains ? { ...snapshot, chains, positions: chains.flatMap(c => c.positions) } : snapshot;
+  return chains ? { ...snapshot, chains, positions: chains.flatMap(c => c.positions), warnings: [...warnings] } : snapshot;
 }
 export const historySettingsKey = 'poolser:history-settings:v1';
 export function readHistorySettings(storage: StorageLike | null): { track: boolean; warning?: string } {

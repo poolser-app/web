@@ -298,3 +298,11 @@ test('historical calls across two wallets share the same serial RPC budget, incl
   await Promise.all([wallet, '0x0000000000000000000000000000000000004321' as const].map(address => refreshHistory({ reader: f.reader(new AbortController().signal, budget), wallet: address, positions: [historyPosition()], store, trackClaimed: true, hidden: [], progress: () => {} })));
   assert.equal(peak, 1); assert.ok(calls > 30); assert.ok(store.load(wallet, 1).cache.positions['v3:1'].scan);
 });
+
+test('corrupt restored history is visible in portfolio notices even before a new RPC refresh', () => {
+  const storage = memoryStorage(); storage.setItem(historyKey(wallet, 1), '{invalid');
+  const p = historyPosition();
+  const restored = hydrateHistory({ wallet, block: '', updatedAt: now, complete: false, warnings: [], positions: [p], chains: [{ chainId: 1, block: '100', updatedAt: now, complete: true, status: 'stale', positions: [p], warnings: [] }] }, new HistoryStore(storage), true);
+  assert.match(restored.warnings.join(' '), /Saved fee history could not be read/);
+  assert.equal(restored.positions[0].history!.claimed, null);
+});

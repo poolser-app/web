@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decodeFunctionData, zeroAddress } from 'viem';
 import { networkById, networks, networkOptions, supportedNetworks, supportsV3, supportsV4, readNetworks, saveNetworks, networkSelectionKey, validSelection, rpcEndpoint } from '../src/networks.ts';
-import { loadNetworks, positionKey } from '../src/monitor.ts';
+import { loadNetworks, loadWallets, positionKey } from '../src/monitor.ts';
 import { loadPortfolio, totals } from '../src/portfolio.ts';
 import { Prices, priceAddress } from '../src/prices.ts';
 import { Rpc, Reader, RequestBudget, delay } from '../src/rpc.ts';
@@ -258,4 +258,68 @@ test('aggregate timestamps reflect retained chain data, never failed refresh att
   const cancelled = new AbortController(); cancelled.abort();
   const paused = await loadNetworks({ ...base, previous, signal: cancelled.signal, fetcher: denied });
   assert.equal(paused.updatedAt, 2000);
+});
+
+test('All Wallets shares one serial credit budget across every wallet, network and retry', async () => {
+  const fixtures = new Map([1, 8453].map(id => [id, fixture({ chain: networkById(id), empty: true })]));
+  const starts: number[] = [];
+  let attempts = 0, active = 0, peak = 0;
+  const fetcher: typeof fetch = async (input, init) => {
+    starts.push(Date.now()); peak = Math.max(peak, ++active);
+    await delay(2); active--;
+    if (++attempts === 1) return new Response('', { status: 429 });
+    return matrixFetcher(fixtures)(input, init);
+  };
+  const updated = new Map<string, Snapshot>();
+  const result = await loadWallets({ ...options(), networkIds: [1, 8453], publicRPC: true, key: '',
+    wallets: [{ wallet }, { wallet: zeroAddress }], fetcher, creditsPerSecond: 8000,
+    update: (address, snapshot) => { assert.equal(snapshot.wallet, address); updated.set(address, snapshot); }, progress: () => {},
+  });
+  assert.equal(peak, 1);
+  for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 7, 'all wallets share 80-credit spacing');
+  assert.equal(result.length, 2); assert.equal(updated.size, 2);
+  assert.deepEqual(result.map(s => s.wallet), [wallet, zeroAddress]);
+  assert.ok(result.every(s => s.complete && s.positions.length === 0));
+});
+
+test('mixed wallet failures retain only their own original baseline while another wallet advances', async () => {
+  const base = { ...options(), networkIds: [1], publicRPC: true, key: '', fetcher: fixture().fetcher };
+  const first = await loadNetworks(base);
+  const previous: Snapshot = { ...first, wallet: zeroAddress, updatedAt: 1234, chains: first.chains!.map(s => ({ ...s, updatedAt: 1234, block: '99' })) };
+  const result = await loadWallets({ ...base, wallets: [{ wallet, previous: first }, { wallet: zeroAddress, previous }], update: () => {}, progress: () => {} });
+  assert.equal(result[0].complete, true);
+  assert.equal(result[0].chains![0].status, 'ready');
+  assert.equal(result[1].complete, false);
+  assert.equal(result[1].chains![0].status, 'stale');
+  assert.equal(result[1].updatedAt, 1234);
+  assert.equal(result[1].chains![0].block, '99');
+  assert.deepEqual(result[1].positions, previous.positions);
+  assert.notEqual(result[0].chains![0].block, '99');
+});
+
+test('pausing All Wallets cancels the common queue and permits a fresh refresh without advancing checkpoints', async () => {
+  const controller = new AbortController(), storage = memoryStorage();
+  let requests = 0;
+  const f = fixture({ empty: true });
+  const fetcher: typeof fetch = async (input, init) => {
+    if (++requests === 1) controller.abort();
+    return f.fetcher(input, init);
+  };
+  const base = { ...options(), storage, networkIds: [1, 8453], publicRPC: true, key: '', wallets: [{ wallet }, { wallet: zeroAddress }], update: () => {}, progress: () => {} };
+  const paused = await loadWallets({ ...base, signal: controller.signal, fetcher });
+  assert.equal(requests, 1);
+  assert.ok(paused.every(s => !s.complete && s.updatedAt === 0 && s.positions.length === 0));
+  assert.equal(storage.entries.size, 0);
+  const resumed = await loadWallets({ ...base, networkIds: [1], fetcher: f.fetcher });
+  assert.ok(resumed.every(s => s.complete));
+});
+
+test('late successful logs after wallet removal cannot recreate its deleted discovery checkpoint', async () => {
+  const controller = new AbortController(), storage = memoryStorage(), chain = networkById(1);
+  storage.setItem(scanKey(wallet, chain), JSON.stringify({ schema: 1, nextBlock: chain.v4Deployment!.toString(), candidates: [], chunkSize: 20000 }));
+  const f = fixture({ logHook: () => { controller.abort(); storage.removeItem(scanKey(wallet, chain)); } });
+  const reader = new Reader(new Rpc(endpoint(1), controller.signal, { fetcher: f.fetcher, creditsPerSecond: Infinity }), f.head, chain);
+  await assert.rejects(discoverV4(reader, wallet, 1n, storage, () => {}), { name: 'AbortError' });
+  assert.equal(storage.getItem(scanKey(wallet, chain)), null);
+  assert.equal(readScan(storage, wallet, chain).cache.nextBlock, chain.v4Deployment!.toString());
 });

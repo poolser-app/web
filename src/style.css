@@ -247,3 +247,91 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .details-action { padding: 12px 20px max(12px, env(safe-area-inset-bottom)); }
   .details-action .uniswap-link { font-size: 1rem; }
 }
+
+.wallet-selector { flex: 1; min-width: 0; max-width: 230px; }
+.wallet-selector select { border: 0; background: transparent; color: var(--primaryText); font-weight: 600; width: 100%; min-height: 44px; text-overflow: ellipsis; }
+.wallet-pages { display: flex; align-items: center; justify-content: center; gap: 8px; margin: -4px 0 12px; font-size: .75rem; color: var(--secondaryText); }
+.wallet-pages .chip, .wallet-pages button { min-height: 44px; min-width: 44px; }
+.wallet-address { color: var(--secondaryText); font-size: .75rem; line-height: 1.6; margin: 0 4px 12px; }
+.wallet-address summary { min-height: 32px; overflow-wrap: anywhere; }
+.wallet-address code { display: block; overflow-wrap: anywhere; user-select: all; }
+.all-summary { color: #fff; border-radius: 18px; padding: 20px; background: linear-gradient(135deg, #1f6e5c, #295985); border: 1px solid #ffffff26; }
+:root[data-theme="dark"] .all-summary { background: linear-gradient(135deg, #144f4a, #1a4061); }
+.all-summary header { display: flex; align-items: start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+.all-summary h1 { font: 600 1.65rem "Avenir Next", Avenir, system-ui, sans-serif; }
+.all-summary header > span { background: #ffffff18; padding: 6px 10px; border-radius: 20px; font-size: .8125rem; font-weight: 600; }
+.all-summary > p { color: #e1efed; font-size: .875rem; }
+.all-value { display: block; max-width: 100%; overflow-x: auto; white-space: nowrap; font: 600 2.7rem "Avenir Next", Avenir, system-ui, sans-serif; font-variant-numeric: tabular-nums; margin-top: 5px; }
+.allocation-bar { display: flex; gap: 3px; height: 20px; padding: 3px; border-radius: 10px; background: #e1efed; margin-top: 24px; }
+.allocation-bar:empty { background: #ffffff18; }
+.allocation-bar button { min-width: 3px; flex-basis: 0; padding: 0; border-radius: 6px; }
+.all-summary button:focus-visible { outline-color: #fff; }
+.allocation-legend { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 8px 0 16px; }
+.allocation-legend button { display: flex; align-items: center; gap: 7px; color: #fff; background: transparent; min-height: 44px; padding: 4px 0; font-size: .875rem; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.allocation-legend i { width: 10px; height: 10px; flex-shrink: 0; border-radius: 50%; border: 1px solid #ffffff70; }
+.allocation-legend span { color: #e1efed; }
+.all-summary .allocation-note { font-size: .75rem; line-height: 1.6; }
+.all-summary .summary-stats { border-color: #ffffff28; margin-top: 18px; flex-wrap: wrap; }
+.all-summary .metric, .all-summary .metric > span { color: #fff; }
+.all-summary .metric strong { font-size: 1.375rem; }
+.wallets-heading { display: flex; justify-content: space-between; margin: 20px 4px 14px; color: var(--secondaryText); font-size: .8125rem; }
+.wallets-heading h2 { font-size: inherit; }
+.wallet-cards { display: grid; gap: 14px; }
+.wallet-card { border: 1px solid var(--cardLine); border-radius: 18px; padding: 16px; background: var(--card); min-width: 0; }
+.wallet-card.highlighted { border-color: var(--wallet-color); box-shadow: 0 0 0 1px var(--wallet-color), 0 3px 12px #10262d15; }
+.wallet-card-header { display: flex; align-items: start; gap: 12px; width: 100%; background: transparent; color: var(--primaryText); padding: 0; min-height: 44px; text-align: left; }
+.wallet-card-header > i { width: 7px; height: 30px; margin: 4px 4px 0 0; border-radius: 8px; background: var(--wallet-color); flex-shrink: 0; }
+.wallet-card-header > span { min-width: 0; }
+.wallet-card-header strong { font: 600 1.25rem "Avenir Next", Avenir, system-ui, sans-serif; overflow-wrap: anywhere; }
+.wallet-card-header small { display: block; color: var(--secondaryText); font-size: .75rem; font-weight: 400; margin-top: 5px; }
+.wallet-card-header > b { margin-left: auto; text-align: right; max-width: 60%; overflow-x: auto; white-space: nowrap; font: 600 1.5rem "Avenir Next", Avenir, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.wallet-card-metrics { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 20px 0 16px; font-size: .75rem; color: var(--secondaryText); }
+.wallet-card-metrics strong { display: block; margin-top: 5px; color: var(--fees); font: 600 1.4rem "Avenir Next", Avenir, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.attention-label { color: var(--outOfRange-tint); background: var(--outOfRange-background); border-radius: 16px; padding: 6px 10px; }
+.wallet-disclosure { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; border-top: 1px solid var(--hairline); padding: 12px 0 0; text-align: left; color: var(--primaryText); background: transparent; font-size: .875rem; font-weight: 600; }
+.wallet-disclosure svg { width: 16px; height: 16px; flex-shrink: 0; }
+.wallet-disclosure[aria-expanded="true"] svg { transform: rotate(180deg); }
+.wallet-card .positions { margin-top: 12px; }
+.wallet-card .chain-statuses { font-size: .7rem; }
+.list-filters { flex-basis: 100%; font-size: .8125rem; color: var(--secondaryText); }
+.list-filters > summary { min-height: 44px; display: flex; align-items: center; width: max-content; padding: 0 10px; border: 1px solid var(--cardLine); border-radius: 12px; background: var(--card); }
+.list-filters > div { display: flex; flex-wrap: wrap; gap: 8px 12px; border: 1px solid var(--cardLine); border-radius: 12px; padding: 12px; margin-top: 8px; }
+.list-filters label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 44px; }
+.list-filters input { width: 18px; height: 18px; accent-color: var(--barToday); }
+.list-filters select { min-height: 44px; }
+.list-filters p { flex-basis: 100%; margin: 0; }
+.position-controls .chip, .position-controls select { min-height: 44px; }
+.position-actions { font-size: .75rem; color: var(--secondaryText); border-top: 1px solid var(--hairline); margin-top: 10px; }
+.position-actions summary { min-height: 44px; display: flex; align-items: center; }
+.position-actions > div { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.position-actions button, .position-actions a { color: var(--primaryText); background: var(--control); padding: 10px; border-radius: 8px; min-height: 44px; display: inline-flex; align-items: center; font-size: .75rem; text-decoration: none; text-align: left; }
+.saved-wallets { list-style: none; margin: 0 0 12px; padding: 0; }
+.saved-wallets li { padding: 12px 0; border-bottom: 1px solid var(--hairline); }
+.saved-wallets strong { font-size: .875rem; overflow-wrap: anywhere; }
+.saved-wallets code { display: block; font-size: .75rem; color: var(--secondaryText); overflow-wrap: anywhere; margin-top: 5px; }
+.wallet-edit-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.wallet-edit-actions button { min-height: 44px; min-width: 44px; padding: 8px 12px; color: var(--primaryText); background: var(--control); border-radius: 8px; font-size: .75rem; }
+.wallet-editor label { margin: 12px 0 8px; }
+.hidden-group { padding: 8px 0; }
+.hidden-group h3 { font-size: .875rem; overflow-wrap: anywhere; }
+.hidden-group > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.hidden-group span { overflow-wrap: anywhere; }
+.hidden-group button { min-height: 44px; }
+@media (max-width: 480px) {
+  .app-header { flex-wrap: wrap; }
+  .wallet-selector { max-width: none; }
+  .wallet-selector select { font-size: .75rem; }
+  .header-tools .icon-button { min-width: 44px; min-height: 44px; }
+  .all-summary { padding: 18px; }
+  .all-value { font-size: 2.25rem; }
+  .all-summary h1 { font-size: 1.5rem; }
+  .wallet-card-header { flex-wrap: wrap; }
+  .wallet-card-header > b { max-width: 100%; }
+  .wallet-card-header > span:last-child { display: none; }
+}
+@media (max-width: 359px) {
+  .wallet-selector { order: 3; flex-basis: 100%; }
+  .wallet-card-header > b { flex-basis: 100%; text-align: left; margin-left: 23px; }
+}
+.wallet-pages > .chip { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.all-value:focus-visible { outline: 3px solid white; outline-offset: 3px; border-radius: 4px; }

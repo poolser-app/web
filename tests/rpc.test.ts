@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Rpc, RpcError, delay } from '../src/rpc.ts';
+import { Rpc, RpcError, RequestBudget, delay } from '../src/rpc.ts';
 import { Prices } from '../src/prices.ts';
 
 test('default RPC and price fetch retain the browser global receiver', async () => {
@@ -56,4 +56,48 @@ test('archive restrictions and HTTP 400 range errors are classified separately f
   const make = (message: string, status: number) => new Rpc('https://rpc.invalid', new AbortController().signal, { fetcher: async () => Response.json({ error: { code: 35, message } }, { status }) });
   await assert.rejects(make('ranges over 10000 blocks are not supported on free plan', 400).request('eth_getLogs'), error => error instanceof RpcError && error.kind === 'range');
   await assert.rejects(make('Archive requests require a personal token', 403).request('eth_getLogs'), error => error instanceof RpcError && error.kind === 'access' && error.message.includes('archive'));
+});
+
+test('cancelling a queued wallet request is immediate and does not release the shared active request', async () => {
+  const budget = new RequestBudget(Infinity);
+  let release!: () => void, activeStarted!: () => void;
+  const started = new Promise<void>(resolve => { activeStarted = resolve; });
+  const active = budget.run(80, new AbortController().signal, () => {
+    activeStarted();
+    return new Promise<void>(resolve => { release = resolve; });
+  });
+  await started;
+  const controller = new AbortController();
+  const queued = budget.run(80, controller.signal, async () => { assert.fail('cancelled wallet issued a request'); });
+  const rejected = assert.rejects(queued, { name: 'AbortError' });
+  controller.abort();
+  await rejected;
+  let laterStarted = false;
+  const later = budget.run(80, new AbortController().signal, async () => { laterStarted = true; });
+  await delay(5);
+  assert.equal(laterStarted, false);
+  release();
+  await Promise.all([active, later]);
+  assert.equal(laterStarted, true);
+});
+
+test('a successful RPC response after cancellation cannot escape the shared budget', async () => {
+  const controller = new AbortController();
+  const rpc = new Rpc('https://rpc.invalid', controller.signal, { creditsPerSecond: Infinity, fetcher: async (_input, init) => {
+    controller.abort();
+    return Response.json({ jsonrpc: '2.0', id: JSON.parse(String(init?.body)).id, result: '0x1' });
+  } });
+  await assert.rejects(rpc.request('eth_blockNumber'), { name: 'AbortError' });
+});
+
+test('a successful price response after cancellation never becomes a price or starts fallback reads', async () => {
+  const controller = new AbortController(), token = '0x0000000000000000000000000000000000000011';
+  let requests = 0;
+  const prices = new Prices(controller.signal, async () => {
+    requests++; controller.abort();
+    return Response.json({ [token]: { usd: 1 } });
+  });
+  await assert.rejects(prices.get([token]), { name: 'AbortError' });
+  await assert.rejects(prices.get([token]), { name: 'AbortError' });
+  assert.equal(requests, 1);
 });

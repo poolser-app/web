@@ -4,7 +4,7 @@ Checked on 2026-11-15 and extended on 2026-11-16 and 2026-11-28. The browser per
 
 ## Deterministic checks
 
-- `npm test`: 66 passing tests (31 original cases, 14 network cases, 8 browser-storage cases and 13 pool-statistics cases). Native parity cases cover uint256 subtraction/wraparound, high fee-growth accumulators and Q128 flooring, signed v4 packed ticks, pool IDs, holdings with token decimal scaling, quote orientation, lower-inclusive/upper-exclusive range boundaries, near-edge/full-range states, zero/dust and unavailable prices/reads.
+- `npm test`: 82 passing tests, including the previous 66 original/network/storage/pool-statistics cases and the saved-wallet, shared-budget and restore regressions below. Native parity cases cover uint256 subtraction/wraparound, high fee-growth accumulators and Q128 flooring, signed v4 packed ticks, pool IDs, holdings with token decimal scaling, quote orientation, lower-inclusive/upper-exclusive range boundaries, near-edge/full-range states, zero/dust and unavailable prices/reads.
 - Encoded RPC/Multicall fixtures exercise complete v3 + v4 loading at a fixed block, owner-origin v3 `collect` simulation, partial snapshots, failed fee/metadata/ownership reads, price fallback/cache, range shrinking without gaps, 120-window work bounds, saved checkpoints/reorg overlap, lagging nodes, corrupt/quota-limited storage, retries, cancellation and sanitized errors.
 - Browser-global fetch receiver regression covers both RPC and price requests. The in-app WebKit browser exposed this issue during real reads; default transports now bind the global fetch function explicitly.
 - `npm run check:brand`: all four vendored assets/tokens/guide match SHA-256 hashes at brand commit `dc734b0513d7a642bf2bc37f391115e942daa8c7`.
@@ -210,3 +210,53 @@ Fresh cache reopening also starts in the ready state instead of briefly announci
 WebKit follow-up used fictional fixtures on a separate localhost origin. Ready data loaded through the stream reader; reopening reused one market request with `aria-busy=false` and no stale wording. Expiry plus a failed read retained Volume/TVL/yield and the exact original fetched time. Partial TVL left both TVL/yield unavailable; dynamic v4 fees retained known Volume/TVL while suppressing yield. Escape returned focus to the Details trigger. At 320×480 with 200% text/dark appearance, the dialog measured 296×456, the body scrolled, the bottom action remained visible and there was no document horizontal overflow; opening the full yield explanation kept the action reachable.
 
 The public v3 and v4 probe pages both returned ready GeckoTerminal Volume/TVL responses directly in WebKit after the streaming change. No wallet, Infura key or RPC request was used. This extends the earlier Chrome evidence for those same public Ethereum pools; it does not guarantee indexing/CORS on every pool or network. Full Safari/Firefox application, physical-device and assistive-technology release checks remain outstanding, alongside the separate #4 history-dependent dates/returns/position Pool level. PR #15 and #7 remain unmerged; nothing was deployed.
+
+
+## Saved wallets and position controls (#3)
+
+The native reference review covered `SavedWallet`, `WalletListDraft`, `WalletPage`, `WalletOverview`, `AllWalletsSummaryCard`, `WalletGroup`, `PositionListOptions`, position card actions and Settings → Hidden Positions. The implemented native All Wallets light/dark and wallet-navigation captures supplied the aggregate hierarchy, saved-wallet colours, labelled allocation and separate position disclosure. Shared artwork and palette remain pinned; these are browser interaction/layout adaptations.
+
+The development-only `/tests/wallets.html` fixture provides two fictional named wallets and encoded Ethereum/Base reads, delayed refresh, a Tide/Base failure, reload/restore, corrupt wallet state, quota and unavailable-storage switches. It does not use personal credentials, real portfolios or external provider reads. Its reset action clears only Poolser keys on that dedicated QA origin. The fixture is excluded from the production build.
+
+This milestone keeps Claimed and realized/weighted APR unavailable, and opening dates/eligible position Pool level omitted. History, collection, notifications, production deployment and a comprehensive browser/assistive-technology acceptance matrix remain separately tracked. Public-provider availability observations above retain their original date and scope; no new twelve-network availability guarantee is inferred from fictional wallet checks.
+
+
+For #3, `npm test` passes 83 deterministic cases; `npm run build` passes strict TypeScript and production bundling; `npm run check:brand` passes the unchanged pinned asset/token/guide hashes. New fixtures cover case-insensitive wallet validation/deduplication, stable saved colours and names, legacy migration without embedded credentials, per-wallet original blocks/times/nulls/errors, scoped removal, malformed/versioned/unavailable/quota storage, hidden identities across wallet/chain/version/NFT, totals versus display filters, known-range positions with unread fees, unknown-last/stable numeric sorts, shared cross-wallet request/retry spacing and cancellation/resume.
+
+Source review covers explicit pending-edit completion before Save, key-free local wallet management, wallet-scoped update timestamps, consistent attention counts, stable numeric NFT exclusions, keyboard-accessible allocation highlighting, refreshed yield-sort identities, preserved entered-address casing and cleanup after failed storage writes. Requests from superseded edits cannot commit to a removed wallet identity. Browser execution is recorded separately below; source/deterministic checks do not imply actual screen-reader coverage.
+
+
+### Chromium presentation and keyboard checks
+
+On 2026-11-28 an isolated headless Chromium run loaded the offline fictional demo on a dedicated localhost port. The desktop browser integration did not connect (unavailable/timeouts), so it was not used as browser acceptance evidence for this run. No production service, personal credential, wallet connection or real portfolio was involved; no runtime dependency was added to the repository.
+
+The run passed light/dark appearance at a 1024px desktop viewport, a 320×480 viewport, and the same narrow viewport with the root HTML font size doubled to 200%. Both narrow checks had no document horizontal overflow. All Wallets contained no single-wallet crest. Both wallet disclosures began collapsed; opening one set its expanded state and displayed its list. Position Details opened at the enlarged narrow size, a Tab key remained inside the dialog, Escape closed it and returned focus to the original Details button. The page reported no JavaScript errors. These are viewport/keyboard checks, not a physical-device or touch-session result, and the single Tab assertion does not replace comprehensive assistive-technology testing.
+
+Fictional demo captures were visually reviewed:
+
+| State | Capture |
+| --- | --- |
+| Light desktop, initially collapsed wallets | [All Wallets light](screenshots/all-wallets-light.png) |
+| Dark desktop, one expanded wallet | [All Wallets dark](screenshots/all-wallets-dark.png) |
+| 320×480 dark viewport | [All Wallets mobile layout](screenshots/all-wallets-mobile.png) |
+| 320×480 dark viewport, 200% root text size | [All Wallets enlarged text](screenshots/all-wallets-large.png) |
+
+A comprehensive actual screen-reader, touch, physical-device and browser matrix remains outstanding under #6. This Chromium run does not establish Safari/Firefox coverage, continuous closed-browser monitoring or current live RPC-provider availability.
+
+On 2026-11-29, the final Chromium rerun also verified that the enlarged All Wallets total is keyboard-focusable, retains its full accessible amount, and scrolls horizontally with arrow keys. Unavailable-only saved wallets retain original per-network errors with null chain timestamps and unknown totals after reload. Canonical decimal NFT IDs reject duplicate numeric aliases in cached data.
+
+### Saved-wallet browser regression checks (2026-11-29)
+
+Isolated headless Chromium checks against `/tests/wallets.html` passed:
+
+- Known All Wallets totals, default collapsed groups and retained expansion after refresh; wallet-scoped filters survived reload, did not leak across wallet pages and left totals unchanged.
+- Hide changed aggregate totals; Settings → Hidden Positions → Show restored the exact total. Pending edits disabled Save, Enter applied them, case-insensitive duplicates were rejected, and names, entered address case and reorder survived reload.
+- A quota failure preserved the previous on-disk wallet list and snapshots. Retrying Save after restoring storage cleaned only the removed wallet, preserving another wallet and the separate global key. Local wallet management worked with no key; an unloaded selected wallet showed no fabricated update date.
+- A Tide/Base failure retained that chain's original block/time and visible stale error while another wallet succeeded. Partial totals included the retained values. Pause kept existing totals; resume recovered ready data. Removing a wallet during refresh cancelled superseded work and left no recreated snapshot/checkpoint for that wallet.
+- Full-address, Position ID and Pool ID/Address copy returned their full fictional identifiers. Open in Uniswap remained a separate correct external link. Corrupt/unavailable storage showed notices without automatic reads or key disclosure. No uncaught browser errors occurred.
+- At simulated 320×480 touch input, wallet disclosure/navigation and Hide/Show worked without document overflow. This emulates touch input and is not a physical-device result.
+- Restored wallets with only unavailable reads showed unknown totals/counts and no zero or epoch timestamp. Add/Edit focused the name field; Enter applied an edit and focused Save; Enter on Cancel discarded the edit. Settings retained Tab/Shift-Tab focus and closed on Escape.
+
+The final light/dark/narrow/200% presentation rerun passed after these fixes. Browser checks use temporary profiles and fictional data, without modifying an existing browser session. No new runtime or test dependency is committed. Full screen-reader, physical-device and Safari/Firefox application coverage remains a release acceptance gap.
+
+Allocation keyboard activation was also verified at 320×480: Enter on a legend entry focused the matching visible wallet header, retained its highlight and exposed the count/value descriptions; Enter then opened that wallet.

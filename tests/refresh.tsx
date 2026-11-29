@@ -6,6 +6,7 @@ import { scanKey } from '../src/discovery.ts';
 import { networkById, networkSelectionKey } from '../src/networks.ts';
 import { saveApiKey, savePreferences, snapshotKey } from '../src/storage.ts';
 import { delay } from '../src/rpc.ts';
+import { walletSnapshotKey, walletsKey } from '../src/wallets.ts';
 import '../src/style.css';
 
 let slow = true, failBase = false, failAll = sessionStorage.getItem('poolser:fixture-unavailable') === 'true', round = Number(sessionStorage.getItem('poolser:fixture-round') ?? 0);
@@ -48,6 +49,8 @@ function seed(unavailable = false) {
   saveApiKey(localStorage, 'fictional-project-key');
   localStorage.setItem(networkSelectionKey, '[1,8453]');
   localStorage.removeItem(snapshotKey);
+  localStorage.removeItem(walletsKey);
+  localStorage.removeItem(walletSnapshotKey(wallet));
   window.location.reload();
 }
 function Checks() {

@@ -6,6 +6,20 @@ import type { ChainState, Progress, Snapshot, StorageLike } from './types.ts';
 
 export const positionKey = (wallet: string, chainId: number, version: 3 | 4, id: string) => `${wallet.toLowerCase()}:${chainId}:v${version}:${id}`;
 
+type NetworkLoadOptions = Parameters<typeof loadNetworks>[0];
+
+export async function loadWallets(options: Omit<NetworkLoadOptions, 'wallet' | 'previous' | 'update' | 'progress'> & {
+  wallets: { wallet: Address; previous?: Snapshot | null }[];
+  update: (wallet: Address, snapshot: Snapshot) => void;
+  progress: (wallet: Address, progress: Progress) => void;
+}): Promise<Snapshot[]> {
+  const budget = options.budget ?? new RequestBudget(options.creditsPerSecond);
+  return Promise.all(options.wallets.map(({ wallet, previous }) => loadNetworks({ ...options, wallet, previous, budget,
+    update: snapshot => options.update(wallet, snapshot),
+    progress: progress => options.progress(wallet, progress),
+  })));
+}
+
 export async function loadNetworks(options: {
   wallet: Address; networkIds: number[]; publicRPC: boolean; key: string;
   signal: AbortSignal; storage: StorageLike | null; previous?: Snapshot | null;

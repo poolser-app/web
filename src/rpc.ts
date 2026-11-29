@@ -18,6 +18,18 @@ export function delay(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+function waitForTurn(previous: Promise<void>, signal: AbortSignal): Promise<void> {
+  aborted(signal);
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(signal.reason ?? new DOMException('Cancelled', 'AbortError'));
+    signal.addEventListener('abort', stop, { once: true });
+    previous.then(() => {
+      signal.removeEventListener('abort', stop);
+      if (signal.aborted) stop(); else resolve();
+    });
+  });
+}
+
 export class RequestBudget {
   private nextAt = 0;
   private queue: Promise<void> = Promise.resolve();
@@ -26,13 +38,17 @@ export class RequestBudget {
   async run<T>(credits: number, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
     let release!: () => void;
     const previous = this.queue;
-    this.queue = new Promise<void>(resolve => { release = resolve; });
+    const finished = new Promise<void>(resolve => { release = resolve; });
+    // A cancelled waiter must not release later work past the active request.
+    this.queue = previous.then(() => finished);
     try {
-      await previous;
+      await waitForTurn(previous, signal);
       await delay(Math.max(0, this.nextAt - Date.now()), signal);
       this.nextAt = Date.now() + credits / this.creditsPerSecond * 1000;
       aborted(signal);
-      return await work();
+      const result = await work();
+      aborted(signal);
+      return result;
     } finally { release(); }
   }
 }
@@ -55,9 +71,10 @@ export class Rpc {
   async request<T>(method: 'eth_call' | 'eth_getLogs' | 'eth_blockNumber' | 'eth_chainId', params: unknown[] = []): Promise<T> {
     let release!: () => void;
     const previous = this.queue;
-    this.queue = new Promise<void>(resolve => { release = resolve; });
+    const finished = new Promise<void>(resolve => { release = resolve; });
+    this.queue = previous.then(() => finished);
     try {
-      await previous;
+      await waitForTurn(previous, this.signal);
       for (let attempt = 0; ; attempt++) {
         aborted(this.signal);
         try { return await this.budget.run(method === 'eth_getLogs' ? 255 : 80, this.signal, () => this.send<T>(method, params)); }

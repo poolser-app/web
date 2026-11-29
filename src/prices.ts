@@ -23,11 +23,15 @@ export class Prices {
       aborted(this.signal);
       const response = await this.fetcher(url, { signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
       if (!response.ok) throw new Error('Price source unavailable');
-      return await response.json();
+      const data: unknown = await response.json();
+      aborted(this.signal);
+      controller.signal.throwIfAborted();
+      return data;
     } finally { clearTimeout(timer); this.signal.removeEventListener('abort', stop); }
   }
 
   async get(addresses: Address[]): Promise<Map<string, number>> {
+    aborted(this.signal);
     const unique = [...new Set(addresses.map(address => priceAddress(address, this.chain)))];
     const result = new Map<string, number>();
     const missing: string[] = [];

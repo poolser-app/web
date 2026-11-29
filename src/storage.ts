@@ -14,7 +14,7 @@ const record = (v: unknown): v is Record<string, unknown> => typeof v === 'objec
 const address = (v: unknown): v is Address => typeof v === 'string' && isAddress(v, { strict: false });
 const nonnegative = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 const amount = (v: unknown): v is number | null => v === null || nonnegative(v);
-const uint = (v: unknown): v is string => typeof v === 'string' && /^\d{1,78}$/.test(v) && BigInt(v) < 1n << 256n;
+const uint = (v: unknown): v is string => typeof v === 'string' && /^(0|[1-9]\d{0,77})$/.test(v) && BigInt(v) < 1n << 256n;
 
 export function readPreferences(storage: StorageLike | null): { preferences: Preferences; warning?: string } {
   const defaults: Preferences = { wallet: '', publicRpc: false, theme: 'system', sort: 'valueUSD', attentionOnly: false, mode: 'live' };
@@ -23,7 +23,7 @@ export function readPreferences(storage: StorageLike | null): { preferences: Pre
     const legacy = storage.getItem('poolser:last-wallet');
     if (address(legacy)) defaults.wallet = legacy;
     const raw = storage.getItem(preferencesKey);
-    if (!raw) return { preferences: defaults };
+    if (raw === null) return { preferences: defaults };
     const p: unknown = JSON.parse(raw);
     if (!record(p) || p.schema !== 1 || !(p.wallet === '' || address(p.wallet)) || typeof p.publicRpc !== 'boolean' ||
       typeof p.theme !== 'string' || !['system', 'light', 'dark'].includes(p.theme) || typeof p.sort !== 'string' || !['valueUSD', 'feesUSD'].includes(p.sort) ||
@@ -76,10 +76,10 @@ function position(v: unknown, chainId: number): Position {
     valueUSD: v.valueUSD as number | null, feesUSD: v.feesUSD as number | null, errors: v.errors as string[] };
 }
 
-export function readSnapshot(storage: StorageLike | null, wallet: string, networkIds: number[]): { snapshot: Snapshot | null; warning?: string } {
+export function readSnapshot(storage: StorageLike | null, wallet: string, networkIds: number[], key = snapshotKey): { snapshot: Snapshot | null; warning?: string } {
   try {
-    const raw = storage?.getItem(snapshotKey);
-    if (!raw) return { snapshot: null };
+    const raw = storage?.getItem(key);
+    if (raw === null || raw === undefined) return { snapshot: null };
     const saved: unknown = JSON.parse(raw);
     if (!record(saved) || saved.schema !== 1 || !address(saved.wallet) || !Array.isArray(saved.chains)) throw new Error();
     if (saved.wallet.toLowerCase() !== wallet.toLowerCase()) return { snapshot: null };
@@ -87,25 +87,31 @@ export function readSnapshot(storage: StorageLike | null, wallet: string, networ
     const parsed: ChainState[] = saved.chains.filter(s => record(s) && networkIds.includes(Number(s.chainId))).map(s => {
       if (!record(s) || !supportedNetworks.some(n => n.id === s.chainId) || ids.has(Number(s.chainId)) ||
         !(s.block === null || uint(s.block)) || !(s.updatedAt === null || nonnegative(s.updatedAt) && s.updatedAt <= Date.now() + 60000) ||
-        !Array.isArray(s.positions) || s.updatedAt === null && s.positions.length > 0) throw new Error();
+        !Array.isArray(s.positions) || s.updatedAt === null && s.positions.length > 0 ||
+        !(s.warnings === undefined || Array.isArray(s.warnings) && s.warnings.every(w => typeof w === 'string' && w.length < 1000))) throw new Error();
       ids.add(Number(s.chainId));
       const positions = s.positions.map(p => position(p, Number(s.chainId)));
       if (new Set(positions.map(p => `${p.version}:${p.id}`)).size !== positions.length) throw new Error();
-      return { chainId: Number(s.chainId), block: s.block, updatedAt: s.updatedAt, positions, complete: false, warnings: [], status: s.updatedAt === null ? 'unavailable' : 'stale' };
+      return { chainId: Number(s.chainId), block: s.block, updatedAt: s.updatedAt, positions, complete: false, warnings: (s.warnings ?? []) as string[], status: s.updatedAt === null ? 'unavailable' : 'stale' };
     });
-    if (!parsed.some(s => s.updatedAt !== null)) return { snapshot: null };
+    if (!parsed.length) return { snapshot: null };
     const chains: ChainState[] = networkIds.map(chainId => parsed.find(s => s.chainId === chainId) ?? { chainId, block: null, updatedAt: null, positions: [], complete: false, warnings: [], status: 'unavailable' });
-    return { snapshot: { wallet: saved.wallet, block: '', updatedAt: Math.max(...chains.map(s => s.updatedAt ?? 0)), chains,
-      positions: chains.flatMap(s => s.positions), complete: false, warnings: ['Showing locally saved data. Refresh to update; saved values may have changed.'] } };
+    const notice = chains.some(s => s.updatedAt !== null) ? 'Showing locally saved data. Refresh to update; saved values may have changed.' : 'Saved network reads were unavailable. Refresh to retry.';
+    return { snapshot: { wallet: saved.wallet, block: '', updatedAt: Math.max(0, ...chains.map(s => s.updatedAt ?? 0)), chains,
+      positions: chains.flatMap(s => s.positions), complete: false, warnings: [notice, ...chains.flatMap(s => s.warnings.map(w => `${supportedNetworks.find(n => n.id === s.chainId)!.name}: ${w}`))] } };
   } catch { return { snapshot: null, warning: 'The saved portfolio could not be read. Refresh to load it again.' }; }
 }
-export function saveSnapshot(storage: StorageLike | null, snapshot: Snapshot): string | null {
-  if (snapshot.demo || !snapshot.chains?.some(s => s.updatedAt !== null)) return null;
+export function saveSnapshot(storage: StorageLike | null, snapshot: Snapshot, key = snapshotKey): string | null {
+  if (snapshot.demo || !snapshot.chains?.length) return null;
   try {
     if (!storage) throw new Error();
     // Store only financial data; provider URLs and keys never belong in a snapshot.
-    storage.setItem(snapshotKey, JSON.stringify({ schema: 1, wallet: snapshot.wallet, chains: snapshot.chains.map(s => ({
-      chainId: s.chainId, block: s.block, updatedAt: s.updatedAt, positions: s.positions,
+    storage.setItem(key, JSON.stringify({ schema: 1, wallet: snapshot.wallet, chains: snapshot.chains.map(s => ({
+      chainId: s.chainId, block: s.block, updatedAt: s.updatedAt, warnings: s.warnings, positions: s.positions.map(p => ({
+        id: p.id, chainId: p.chainId, version: p.version, token0: { address: p.token0.address, symbol: p.token0.symbol, decimals: p.token0.decimals, price: p.token0.price },
+        token1: { address: p.token1.address, symbol: p.token1.symbol, decimals: p.token1.decimals, price: p.token1.price }, fee: p.fee, pool: p.pool, lower: p.lower, upper: p.upper, tick: p.tick, liquidity: p.liquidity,
+        amount0: p.amount0, amount1: p.amount1, fees0: p.fees0, fees1: p.fees1, valueUSD: p.valueUSD, feesUSD: p.feesUSD, errors: p.errors,
+      })),
     })) }));
     return null;
   } catch { return 'The portfolio could not be saved. The last available data remains in this tab.'; }

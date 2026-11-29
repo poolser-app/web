@@ -18,8 +18,9 @@ export function memoryStorage(): StorageLike & { entries: Map<string, string> } 
   return { entries, getItem: key => entries.get(key) ?? null, setItem: (key, value) => { entries.set(key, value); }, removeItem: key => { entries.delete(key); } };
 }
 
-export function fixture(options: { chain?: Network; balanceFailsFor?: 3 | 4; maximumBatch?: number; empty?: boolean; nativeV3?: boolean; collectFails?: boolean; decimalsFail?: boolean; ownerFails?: boolean; maximumLogRange?: bigint; head?: bigint; logHook?: (from: bigint, to: bigint) => void } = {}) {
+export function fixture(options: { chain?: Network; balanceFailsFor?: 3 | 4; maximumBatch?: number; empty?: boolean; nativeV3?: boolean; collectFails?: boolean; decimalsFail?: boolean; ownerFails?: boolean; maximumLogRange?: bigint; head?: bigint; owners?: Record<string, Address>; logHook?: (from: bigint, to: bigint) => void } = {}) {
   const network = options.chain ?? chain;
+  const owners = options.owners ?? { '1': wallet };
   const calls: { method: string; params: unknown[] }[] = [];
   const head = options.head ?? (network.v4Deployment ?? 100n) + 100n;
   const dispatch = (to: Address, data: Hex, from?: Address): Hex => {
@@ -32,11 +33,11 @@ export function fixture(options: { chain?: Network; balanceFailsFor?: 3 | 4; max
         try { return { success: true, returnData: dispatch(item.target, item.callData) }; }
         catch { return { success: false, returnData: '0x' }; }
       }); break;
-      case 'balanceOf': if (to.toLowerCase() === (options.balanceFailsFor === 3 ? network.v3 : options.balanceFailsFor === 4 ? network.v4 : null)?.toLowerCase()) return '0x'; result = options.empty ? 0n : 1n; break;
-      case 'ownerOf': if (options.ownerFails) return '0x'; result = wallet; break;
-      case 'tokenOfOwnerByIndex': result = 1n; break;
+      case 'balanceOf': if (to.toLowerCase() === (options.balanceFailsFor === 3 ? network.v3 : options.balanceFailsFor === 4 ? network.v4 : null)?.toLowerCase()) return '0x'; result = options.empty ? 0n : options.owners ? BigInt(Object.values(owners).filter(owner => owner.toLowerCase() === String(args[0]).toLowerCase()).length) : 1n; break;
+      case 'ownerOf': if (options.ownerFails) return '0x'; result = owners[String(args[0])] ?? zeroAddress; break;
+      case 'tokenOfOwnerByIndex': result = BigInt(Object.entries(owners).find(([, owner]) => owner.toLowerCase() === String(args[0]).toLowerCase())?.[0] ?? '1'); break;
       case 'positions': result = [0n, zeroAddress, options.nativeV3 ? zeroAddress : usdc, weth, 500, 190000, 210000, 10n ** 16n, 0n, 0n, 0n, 0n]; break;
-      case 'collect': if (options.collectFails || from !== wallet) throw new Error('revert'); result = [0n, 0n]; break;
+      case 'collect': if (options.collectFails || from?.toLowerCase() !== owners[String((args[0] as { tokenId: bigint }).tokenId)]?.toLowerCase()) throw new Error('revert'); result = [0n, 0n]; break;
       case 'getPool': result = pool; break;
       case 'slot0': result = [sqrtAt(200000), 200000, 0, 0, 0, 0, true]; break;
       case 'symbol': result = to.toLowerCase() === usdc ? 'USDC' : 'WETH'; break;
@@ -64,7 +65,7 @@ export function fixture(options: { chain?: Network; balanceFailsFor?: 3 | 4; max
       const from = BigInt(filter.fromBlock), to = BigInt(filter.toBlock);
       options.logHook?.(from, to);
       if (options.maximumLogRange && to - from + 1n > options.maximumLogRange) return Response.json({ jsonrpc: '2.0', id, error: { code: -32602, message: 'block range exceeds limit' } }, { status: 400 });
-      result = [{ address: network.v4, topics: [transferTopic, pad(zeroAddress), pad(wallet), toHex(1n, { size: 32 })] }];
+      result = Object.entries(owners).filter(([, owner]) => !filter.topics?.[2] || pad(owner).toLowerCase() === String(filter.topics[2]).toLowerCase()).map(([id, owner]) => ({ address: network.v4, topics: [transferTopic, pad(zeroAddress), pad(owner), toHex(BigInt(id), { size: 32 })] }));
     } else if (method === 'eth_call') {
       const decoded = decodeFunctionData({ abi: abis, data: params[0].data });
       if (options.maximumBatch && decoded.functionName === 'aggregate3' && (decoded.args![0] as unknown[]).length > options.maximumBatch) return Response.json({ jsonrpc: '2.0', id, error: { code: -32602, message: 'gas limit exceeded' } });

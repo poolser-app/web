@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Poolser public history RPC probe</title><body><h1>Public history RPC probe</h1><p>No key, wallet, balance or signing request. Live provider access may vary.</p><pre id="result" role="status">Checking public RPC CORS…</pre><script type="module">
+import { Rpc, Reader, call } from '/src/rpc.ts';
+import { blockHeader } from '/src/historyChain.ts';
+import { poolAbi } from '/src/contracts.ts';
+const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 25000);
+try {
+ const rpc = new Rpc('https://ethereum-rpc.publicnode.com', controller.signal);
+ const head = BigInt(await rpc.request('eth_blockNumber'));
+ await blockHeader(new Reader(rpc, head), head);
+ const reader = new Reader(rpc, head);
+ const values = await reader.batch(['feeGrowthGlobal0X128','feeGrowthGlobal1X128'].map(name => call('0x88e6A0c2dDD26FEEb64F039a2c41296FcB3f5640', poolAbi, name)));
+ document.getElementById('result').textContent = JSON.stringify({ status: values.every(v => v.ok) ? 'passed' : 'partial', block: head.toString(), blockHeaderCORS: true, currentGrowthReads: values.filter(v => v.ok).length, historicalArchiveCoverage: 'not established by this browser probe' });
+} catch { document.getElementById('result').textContent = JSON.stringify({status:'unavailable', message:'Public provider/CORS/timeout prevented this read. No historical coverage was inferred.'}); }
+finally { clearTimeout(timer); }
+</script></body></html>

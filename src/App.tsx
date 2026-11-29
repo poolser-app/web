@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react';
 import { compactUSD, positionURL, feeTier, formatPrice, priceLabelCenter, range, tokenAmount, unclaimedLabel, usd } from './math.ts';
 import { totals } from './portfolio.ts';
 import { RequestBudget, RpcError } from './rpc.ts';
-import { loadWallets, positionKey } from './monitor.ts';
+import { loadWallets, positionKey, syncWalletHistories } from './monitor.ts';
 import { networks, networkOptions, networkById, saveNetworks, supportsV3, supportsV4, validSelection } from './networks.ts';
 import { scanKey } from './discovery.ts';
 import { readBrowserState, saveApiKey, savePreferences, validApiKey } from './storage.ts';
@@ -14,6 +14,9 @@ import colors from './brand/colors.json';
 import { priceAddress } from './prices.ts';
 import { poolStats, poolStatsTTL, poolYield } from './poolStats.ts';
 import type { PoolResult } from './poolStats.ts';
+import { FeeHistoryChart, DailyMiniBars, dailyExplanation, useCalendarNow } from './FeeHistory.tsx';
+import { claimedLabel, positionReturn, returnSummary, timeZone } from './historyMath.ts';
+import { HistoryStore, hydrateHistory, pauseHistory, readHistorySettings, saveHistorySettings } from './historyStore.ts';
 import { demoSnapshot } from './demo.ts';
 import { NetworkAvatar, TokenAvatar } from './Avatar.tsx';
 import { applyTheme } from './theme.ts';
@@ -22,8 +25,10 @@ import type { Position, Progress, Snapshot, StorageLike } from './types.ts';
 
 function browserStorage(): StorageLike | null { try { return localStorage; } catch { return null; } }
 const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
-const historyHelp = 'Claimed fee history is not available. Unknown fees are not treated as zero.';
-const aprHelp = 'Realized APR is unavailable until opening dates and claimed fees are available. It is not a forecast.';
+const historyHelp = 'Collected v3 fees, excluding withdrawn principal, valued at current token prices. Completed history with no collections is a known zero. Syncing history is partial; missing prices retain token amounts. v4 claims are untracked. Track Claimed Fees in Settings enables request-heavy v3 scanning.';
+const aprHelp = 'Realized APR since opening: all-time claimed plus unclaimed fees / (current position value × years open), using 365.25 days/year. Requires complete claimed history, prices, positive value and at least one day of age. Wallet APR uses Σ eligible fees / Σ (value × years open), not an average of percentages; syncing history suppresses APR. Unknown/untracked positions are excluded, and totals identify partial coverage. This is distinct from estimated pool Yield (24h).';
+const levelHelp = 'All-time claimed plus unclaimed fees divided by current eligible position value. Only positions with complete history and priced amounts contribute. Unknown/untracked positions are excluded; syncing suppresses the level. Pool TVL never supplies position value.';
+const percent = (value: number | null) => value === null || !Number.isFinite(value) ? '—' : `${(value * 100).toFixed(1)}%`;
 
 function Icon({ name }: { name: 'refresh' | 'settings' | 'info' | 'chevron' | 'check' }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{name === 'refresh' ? <><path d="M19 8a8 8 0 1 0 1 7M19 3v5h-5"/></> : name === 'settings' ? <><path d="M3 6h7m4 0h7M3 12h2m4 0h12M3 18h11m4 0h3"/><circle cx="12" cy="6" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></> : name === 'info' ? <><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/></> : name === 'check' ? <path d="m5 12 4 4L19 6"/> : <path d="m6 9 6 6 6-6"/>}</svg>;
@@ -55,14 +60,16 @@ function Crest() {
   </div>;
 }
 
-function HelpMetric({ label, explanation }: { label: string; explanation: string }) {
+function HelpMetric({ label, explanation, value = '—', valueLabel }: { label: string; explanation: string; value?: ReactNode; valueLabel?: string }) {
   const [open, setOpen] = useState(false);
-  return <><button className="metric" aria-label={`${label}: unavailable. Show explanation`} onClick={event => { event.currentTarget.focus({ preventScroll: true }); setOpen(true); }}><span>{label} <Icon name="info"/></span><strong>—</strong></button>{open && <Modal title={label} onClose={() => setOpen(false)}><p className="explanation">{explanation}</p></Modal>}</>;
+  return <><button className="metric" aria-label={`${label}: ${value === '—' ? 'unavailable' : typeof value === 'string' ? value : valueLabel ?? ''}. Show explanation`} onClick={event => { event.currentTarget.focus({ preventScroll: true }); setOpen(true); }}><span>{label} <Icon name="info"/></span><strong>{value}</strong></button>{open && <Modal title={label} onClose={() => setOpen(false)}><p className="explanation">{explanation}</p></Modal>}</>;
 }
 
 export function PositionCard({ position: p, demo, stale = false, actions, identity }: { position: Position; demo?: boolean; stale?: boolean; actions?: ReactNode; identity?: string }) {
   const network = networkById(p.chainId);
   const r = range(p);
+  const returns = positionReturn(p, Date.now());
+  const recordedDays = p.history?.timeZone === timeZone() ? Object.keys(p.history.days).length : 0;
   const [details, setDetails] = useState(false);
   const feeLabel = unclaimedLabel(p);
   const knownFees = p.fees0 !== null && p.fees1 !== null;
@@ -95,7 +102,9 @@ export function PositionCard({ position: p, demo, stale = false, actions, identi
     <div className="range-bounds"><span>Min <strong>{formatPrice(r.min)}</strong></span><span>Max <strong>{formatPrice(r.max)}</strong></span></div>
     {r.distance && <p className="distance">{r.distance.endsWith('below') ? '↙' : '↗'} {r.distance} range</p>}
     {!!p.errors.length && <ul className="read-errors">{p.errors.map(error => <li key={error}>{error}</li>)}</ul>}
-    <footer className="position-footer"><HelpMetric label="Claimed" explanation={historyHelp}/><HelpMetric label="APR since open" explanation={aprHelp}/><button className="details-button" aria-label={`Details for ${r.base}/${r.quote}, ${network.name}, v${p.version}`} title="Details" onClick={event => { event.currentTarget.focus({ preventScroll: true }); setDetails(true); }}><Icon name="info"/></button></footer>
+    <footer className="position-footer"><HelpMetric label="Claimed" value={claimedLabel(p)} explanation={historyHelp}/><HelpMetric label="APR since open" value={percent(returns.apr)} explanation={aprHelp}/>{recordedDays > 0 && <HelpMetric label="Daily fees" valueLabel={`${recordedDays} recorded days`} value={<>{recordedDays} days <DailyMiniBars positions={[p]} now={Date.now()}/></>} explanation={dailyExplanation(p, Date.now())}/>}<button className="details-button" aria-label={`Details for ${r.base}/${r.quote}, ${network.name}, v${p.version}`} title="Details" onClick={event => { event.currentTarget.focus({ preventScroll: true }); setDetails(true); }}><Icon name="info"/></button></footer>
+    {p.history?.status === 'syncing' && <div className="history-progress" role="status"><span>{p.history.syncState === 'blocked' ? 'History unavailable' : p.history.syncState === 'paused' ? 'History paused' : 'Syncing claimed history'}{p.history.scanProgress && ` · ${p.history.scanProgress.percent}% scanned · ${Number(p.history.scanProgress.remaining).toLocaleString('en-US')} blocks remaining`}</span>{p.history.scanProgress && <progress max={100} value={p.history.scanProgress.percent} aria-label="Claimed history blocks scanned"/>}</div>}
+    {p.history?.notice && <p className="history-note">{p.history.notice}</p>}
     {actions}
     {details && <PositionDetails position={p} demo={demo} stale={stale} onClose={() => setDetails(false)}/>}
   </article>;
@@ -140,7 +149,8 @@ function PositionDetails({ position: p, demo, stale, onClose }: { position: Posi
   return <Modal title="Position details" className="position-dialog" onClose={onClose}>
     <div className="details-body">
       <section aria-label="Assets"><h3>Assets</h3><div className="balance-tiles">{assets.map(({ token, amount }, i) => <div key={i}><span>{token.symbol}</span><strong>{tokenAmount(amount)}</strong></div>)}</div></section>
-      <dl><div><dt>Position</dt><dd>{p.id.startsWith('unread-') ? 'Unavailable' : `#${p.id}`}</dd></div></dl>
+      <dl><div><dt>Position</dt><dd>{p.id.startsWith('unread-') ? 'Unavailable' : `#${p.id}`}</dd></div>{p.history?.openedAt !== null && p.history?.openedAt !== undefined && <div><dt>Opened</dt><dd>{new Date(p.history.openedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}</dd></div>}</dl>
+      {positionReturn(p, Date.now()).level !== null && <PoolMetric label="Position Pool level" value={percent(positionReturn(p, Date.now()).level)} explanation={levelHelp}/>}
       {stale && <p className="pool-data-note stale">Position data is stale. Refresh the portfolio to update holdings.</p>}
       {!!p.errors.length && <ul className="read-errors">{p.errors.map(error => <li key={error}>{error}</li>)}</ul>}
       <PoolMarketData key={`${p.chainId}:${p.version}:${p.pool}`} position={p} demo={demo}/>
@@ -212,6 +222,8 @@ function PositionList({ snapshot, view, onViewChange, onHide, chainIds }: { snap
 
 export function Portfolio({ snapshot, view, onViewChange, onHide, chainIds }: { snapshot: Snapshot; view?: Partial<ListOptions>; onViewChange?: (patch: Partial<ListOptions>) => void; onHide?: (p: Position) => void; chainIds?: number[] }) {
   const total = totals(snapshot, 'valueUSD'), fees = totals(snapshot, 'feesUSD');
+  const now = useCalendarNow();
+  const returns = returnSummary(snapshot.positions, now, !snapshot.complete);
   const [localView, setLocalView] = useState<ListOptions>({ ...defaultListOptions });
   const current = { ...localView, ...view };
   return <>
@@ -219,7 +231,9 @@ export function Portfolio({ snapshot, view, onViewChange, onHide, chainIds }: { 
     <section className="portfolio-summary" aria-label="Portfolio summary"><Crest/>
       <div className="summary-metrics"><div className="summary-fees"><p>{fees.partial ? 'Unclaimed fees · partial' : 'Unclaimed fees'}</p><strong>{usd(fees.value)}</strong></div><div className="summary-value"><p>{total.partial ? 'Total value · partial' : 'Total value'}</p><strong>{usd(total.value)}</strong></div></div>
       <p className={`partial-note ${fees.partial || total.partial ? '' : 'reserved'}`} aria-hidden={!fees.partial && !total.partial}>Partial totals include known values and labelled stale data.</p>
-      <div className="summary-stats"><HelpMetric label="Claimed" explanation={historyHelp}/><HelpMetric label="Pool level" explanation="Pool level includes claimed and unclaimed fees relative to position value. It is unavailable until claimed fee history is available."/><HelpMetric label="APR" explanation={aprHelp}/></div>
+      <FeeHistoryChart positions={snapshot.positions} now={now} incomplete={!snapshot.complete}/>
+      <div className="summary-stats"><HelpMetric label="Claimed" value={returns.syncing ? returns.syncLabel : `${usd(returns.claimed)}${returns.claimed !== null && returns.partial ? ' · partial' : ''}`} explanation={historyHelp}/><HelpMetric label="Pool level" value={percent(returns.level)} explanation={levelHelp}/><HelpMetric label="APR" value={percent(returns.apr)} explanation={aprHelp}/></div>
+      {returns.eligible > 0 && <p className="history-note">Returns use {returns.eligible} of {snapshot.positions.length} positions{!snapshot.complete ? ' · portfolio partial/stale' : ''}.</p>}
     </section>
     <NetworkStatus snapshot={snapshot}/>
     <PositionList snapshot={snapshot} view={current} onViewChange={patch => { setLocalView(old => ({ ...old, ...patch })); onViewChange?.(patch); }} onHide={onHide} chainIds={chainIds}/>
@@ -231,19 +245,23 @@ const walletLabel = (wallet: SavedWallet) => wallet.name || short(wallet.address
 const percentage = (value: number | null, total: number | null) => value === null || total === null || total <= 0 ? '—' : value > 0 && value / total < .01 ? '<1%' : `${Math.round(value / total * 100)}%`;
 
 function AllWallets({ state, snapshots, busy, pending, onSelect, onView, onHide, chainIds }: { state: WalletState; snapshots: Record<string, Snapshot>; busy: boolean; pending: Set<string>; onSelect: (id: string) => void; onView: (id: string, patch: Partial<ListOptions>) => void; onHide: (wallet: string, p: Position) => void; chainIds: number[] }) {
+  const now = useCalendarNow();
   const [highlight, setHighlight] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string[]>([]);
   function focusWallet(id: string) { setHighlight(id); document.getElementById(`wallet-open-${id}`)?.focus(); }
   const rows = state.wallets.map(w => { const id = walletID(w.address), raw = snapshots[id]; const snapshot = raw ? visibleSnapshot(raw, state.hidden[id] ?? []) : null; return { w, id, snapshot, total: snapshot ? totals(snapshot, 'valueUSD') : { value: null, partial: true }, fees: snapshot ? totals(snapshot, 'feesUSD') : { value: null, partial: true } }; });
   function aggregate(field: 'total' | 'fees') { const known = rows.flatMap(r => r[field].value === null ? [] : [r[field].value!]); return { value: known.length ? known.reduce((a, b) => a + b, 0) : null, partial: rows.some(r => r[field].partial) }; }
   const total = aggregate('total'), fees = aggregate('fees');
+  const returnPositions = rows.flatMap(r => r.snapshot?.positions ?? []);
+  const returns = returnSummary(returnPositions, now, rows.some(r => !r.snapshot?.complete));
   const sorted = [...rows].sort((a, b) => a.total.value === null ? b.total.value === null ? 0 : 1 : b.total.value === null ? -1 : b.total.value - a.total.value);
   return <>
     <section className="all-summary" aria-label="All Wallets summary"><header><h1>All wallets</h1><span>{rows.length} wallets</span></header><p>Total value{total.partial ? ' · partial' : ''}</p><strong className="all-value" tabIndex={0} aria-label={`Total value: ${usd(total.value)}${total.partial ? ", partial" : ""}`}>{usd(total.value)}</strong>
       <div className="allocation-bar" aria-label={total.partial ? 'Allocation of known values only' : 'Wallet allocation'}>{rows.filter(r => r.total.value !== null && r.total.value > 0 && total.value !== null && total.value > 0).map(r => <button key={r.id} style={{ flexGrow: r.total.value!, background: walletColor(r.w) }} aria-label={`${walletLabel(r.w)}: ${percentage(r.total.value, total.value)}${total.partial ? ' of known values' : ''}`} aria-pressed={highlight === r.id} onMouseEnter={() => setHighlight(r.id)} onMouseLeave={() => setHighlight(null)} onFocus={() => setHighlight(r.id)} onBlur={() => setHighlight(null)} onClick={() => focusWallet(r.id)}/>)}</div>
       <div className="allocation-legend">{rows.map(r => <button key={r.id} onFocus={() => setHighlight(r.id)} onBlur={() => setHighlight(null)} onMouseEnter={() => setHighlight(r.id)} onMouseLeave={() => setHighlight(null)} aria-pressed={highlight === r.id} onClick={() => focusWallet(r.id)}><i style={{ background: walletColor(r.w) }}/>{walletLabel(r.w)} <span>{percentage(r.total.value, total.value)}</span></button>)}</div>
       {total.partial && <p className="allocation-note">Partial totals include known and stale values. Percentages show known values only; unavailable allocation is —.</p>}
-      <div className="summary-stats"><div className="metric"><span>Unclaimed fees{fees.partial ? ' · partial' : ''}</span><strong>{usd(fees.value)}</strong></div><HelpMetric label="Claimed" explanation={historyHelp}/><HelpMetric label="APR" explanation={aprHelp}/></div>
+      <div className="summary-stats"><div className="metric"><span>Unclaimed fees{fees.partial ? ' · partial' : ''}</span><strong>{usd(fees.value)}</strong></div><HelpMetric label="Claimed" value={returns.syncing ? returns.syncLabel : `${usd(returns.claimed)}${returns.claimed !== null && returns.partial ? ' · partial' : ''}`} explanation={historyHelp}/><HelpMetric label="APR" value={percent(returns.apr)} explanation={aprHelp}/></div>
+      {returns.eligible > 0 && <p className="history-note">Weighted returns use {returns.eligible} of {returnPositions.length} positions{total.partial ? ' · portfolio partial/stale' : ''}.</p>}
     </section>
     <div className="wallets-heading"><h2>Wallets</h2><span>By value</span></div>
     <div className="wallet-cards">{sorted.map(({ w, id, snapshot, total, fees }) => {
@@ -283,13 +301,18 @@ function WalletEditor({ wallets, onChange, onEditingChange }: { wallets: SavedWa
 
 export default function App() {
   const [initial] = useState(() => {
-    const storage = browserStorage(), browser = readBrowserState(storage), saved = readWalletState(storage);
+    const storage = browserStorage(), browser = readBrowserState(storage), saved = readWalletState(storage), tracking = readHistorySettings(storage), historyStore = new HistoryStore(storage);
     const snapshots: Record<string, Snapshot> = {};
-    const warnings = [browser.warning, saved.warning];
-    for (const w of saved.state.wallets) { const result = readWalletSnapshot(storage, w.address, browser.networkIds); if (result.snapshot) snapshots[walletID(w.address)] = result.snapshot; warnings.push(result.warning); }
-    return { ...browser, state: saved.state, snapshots, warning: warnings.filter(Boolean).join(' ') };
+    const warnings = [browser.warning, saved.warning, tracking.warning];
+    for (const w of saved.state.wallets) { const result = readWalletSnapshot(storage, w.address, browser.networkIds); if (result.snapshot) snapshots[walletID(w.address)] = hydrateHistory(result.snapshot, historyStore, tracking.track); warnings.push(result.warning); }
+    if (browser.preferences.mode === 'demo' || warnings.some(Boolean) || !(browser.preferences.publicRpc || validApiKey(browser.key))) for (const id of Object.keys(snapshots)) snapshots[id] = pauseHistory(snapshots[id]);
+    return { ...browser, historyStore, tracking: tracking.track, state: saved.state, snapshots, warning: warnings.filter(Boolean).join(' ') };
   });
   const [preferences, setPreferences] = useState(initial.preferences);
+  const [trackClaimed, setTrackClaimed] = useState(initial.tracking);
+  const savedTracking = useRef(initial.tracking);
+  const [resetHistoryWallet, setResetHistoryWallet] = useState<string | null>(null);
+  const historyStore = initial.historyStore;
   const [state, setState] = useState(initial.state);
   const stateRef = useRef(state); stateRef.current = state;
   const [snapshots, setSnapshots] = useState(initial.snapshots);
@@ -299,6 +322,7 @@ export default function App() {
   const [draftWallets, setDraftWallets] = useState(state.wallets);
   const [key, setKey] = useState(initial.key), [publicRpc, setPublicRpc] = useState(initial.preferences.publicRpc), [networkIds, setNetworkIds] = useState(initial.networkIds);
   const [busy, setBusy] = useState(false), [progress, setProgress] = useState<Progress | null>(null), [completed, setCompleted] = useState(0);
+  const [historyBusy, setHistoryBusy] = useState(false);
   const [pending, setPending] = useState(new Set<string>());
   const [statusVisible, setStatusVisible] = useState(true), [statusFocused, setStatusFocused] = useState(false);
   const [message, setMessage] = useState(''), [storageNotice, setStorageNotice] = useState(initial.warning), [error, setError] = useState('');
@@ -340,21 +364,22 @@ export default function App() {
   function focusPortfolio() { requestAnimationFrame(() => document.getElementById('portfolio')?.focus({ preventScroll: true })); }
   function select(id: string) { changeShown({ ...shownState, selected: id }); focusPortfolio(); }
   function changeView(id: string, patch: Partial<ListOptions>) { rememberAnchor(); changeShown({ ...shownState, lists: { ...shownState.lists, [id]: { ...defaultListOptions, ...shownState.lists[id], ...patch } } }); }
-  function hide(id: string, p: Position) { changeShown({ ...shownState, hidden: { ...shownState.hidden, [id]: [...new Set([...(shownState.hidden[id] ?? []), positionIdentity(id, p)])] } }); setMessage('Position hidden. Restore it in Settings → Hidden Positions.'); focusPortfolio(); }
+  function hide(id: string, p: Position) { if (!inDemo) { stopRun(); notice(historyStore.exclude(id, p)); } changeShown({ ...shownState, hidden: { ...shownState.hidden, [id]: [...new Set([...(shownState.hidden[id] ?? []), positionIdentity(id, p)])] } }); setMessage('Position hidden. Restore it in Settings → Hidden Positions.'); focusPortfolio(); }
   function showHidden(id: string, identity: string) { changeShown({ ...shownState, hidden: { ...shownState.hidden, [id]: (shownState.hidden[id] ?? []).filter(s => s !== identity) } }); }
-  function openSettings() { if (!state.wallets.length && !inDemo) { document.querySelector<HTMLButtonElement>('.setup-card button')?.focus(); return; } setDraftWallets(state.wallets); settingsBefore.current = { key, publicRpc, networkIds }; setError(''); setEditorPending(false); setSettingsOpen(true); }
-  function closeSettings() { setDraftWallets(state.wallets); setKey(settingsBefore.current.key); setPublicRpc(settingsBefore.current.publicRpc); setNetworkIds(settingsBefore.current.networkIds); setError(''); setEditorPending(false); setSettingsOpen(false); }
-  function stopRun() { running.current?.abort(); running.current = null; setBusy(false); setProgress(null); setPending(new Set()); }
+  function openSettings() { setTrackClaimed(savedTracking.current); setResetHistoryWallet(null); if (!state.wallets.length && !inDemo) { document.querySelector<HTMLButtonElement>('.setup-card button')?.focus(); return; } setDraftWallets(state.wallets); settingsBefore.current = { key, publicRpc, networkIds }; setError(''); setEditorPending(false); setSettingsOpen(true); }
+  function closeSettings() { setTrackClaimed(savedTracking.current); setResetHistoryWallet(null); setDraftWallets(state.wallets); setKey(settingsBefore.current.key); setPublicRpc(settingsBefore.current.publicRpc); setNetworkIds(settingsBefore.current.networkIds); setError(''); setEditorPending(false); setSettingsOpen(false); }
+  function pauseSnapshots() { const next = Object.fromEntries(Object.entries(snapshotsRef.current).map(([id, snapshot]) => [id, pauseHistory(snapshot)])); snapshotsRef.current = next; setSnapshots(next); }
+  function stopRun() { running.current?.abort(); running.current = null; pauseSnapshots(); setHistoryBusy(false); setBusy(false); setProgress(null); setPending(new Set()); }
 
-  async function load(target = stateRef.current, ids = networkIds, usePublic = publicRpc, apiKey = key) {
+  async function load(target = stateRef.current, ids = networkIds, usePublic = publicRpc, apiKey = key, tracking = savedTracking.current) {
     if (running.current && !running.current.signal.aborted || !target.wallets.length) return;
     if (!validSelection(ids)) { setError('Select at least one supported network.'); return; }
     if (!usePublic && !validApiKey(apiKey.trim())) { openSettings(); setError('Enter your Infura project API key, without a URL or API secret.'); return; }
     const controller = new AbortController(); running.current = controller;
-    setError(''); setMessage(''); setBusy(true); setStatusVisible(true); setProgress(null); setCompleted(0); setPending(new Set(target.wallets.map(w => walletID(w.address))));
+    setError(''); setMessage(''); setHistoryBusy(false); setBusy(true); setStatusVisible(true); setProgress(null); setCompleted(0); setPending(new Set(target.wallets.map(w => walletID(w.address))));
     const counts = new Map<string, number>();
     try {
-      const loaded = await loadWallets({ wallets: target.wallets.map(w => ({ wallet: w.address, previous: snapshotsRef.current[walletID(w.address)] })), networkIds: ids, publicRPC: usePublic, key: apiKey.trim(), signal: controller.signal, storage: browserStorage(), budget: budget.current,
+      const loaded = await loadWallets({ wallets: target.wallets.map(w => ({ wallet: w.address, previous: snapshotsRef.current[walletID(w.address)], hidden: target.hidden[walletID(w.address)] ?? [] })), networkIds: ids, publicRPC: usePublic, key: apiKey.trim(), signal: controller.signal, storage: browserStorage(), budget: budget.current, historyStore, trackClaimed: tracking,
         progress: (address, next) => { if (running.current === controller && !controller.signal.aborted) { const w = target.wallets.find(w => walletID(w.address) === walletID(address))!; setProgress({ ...next, phase: `${walletLabel(w)} · ${next.phase}` }); } },
         update: (address, next) => { if (running.current !== controller) return; counts.set(walletID(address), next.chains?.filter(s => s.status !== 'loading').length ?? 0); setCompleted([...counts.values()].reduce((a, b) => a + b, 0)); },
       });
@@ -362,9 +387,16 @@ export default function App() {
       rememberAnchor();
       const next = { ...snapshotsRef.current };
       for (const result of loaded) { const id = walletID(result.wallet); if (stateRef.current.wallets.some(w => walletID(w.address) === id)) { next[id] = result; notice(saveWalletSnapshot(browserStorage(), result)); } }
-      snapshotsRef.current = next; setSnapshots(next); setMessage(controller.signal.aborted ? 'Refresh paused' : '');
-    } catch (failure) { if (running.current === controller) setError(failure instanceof RpcError ? failure.message : 'Portfolio loading failed. Check your connection and try again.'); }
-    finally { if (running.current === controller) { running.current = null; setBusy(false); setProgress(null); setPending(new Set()); } }
+      snapshotsRef.current = next; setSnapshots(next); setPending(new Set());
+      if (controller.signal.aborted) { pauseSnapshots(); setMessage('Refresh paused. Refresh resumes saved history.'); return; }
+      setHistoryBusy(true);
+      await syncWalletHistories({ wallets: loaded.map(snapshot => ({ snapshot, hidden: target.hidden[walletID(snapshot.wallet)] ?? [] })), publicRPC: usePublic, key: apiKey.trim(), signal: controller.signal, store: historyStore, trackClaimed: tracking, budget: budget.current,
+        progress: (address, progress) => { if (running.current === controller) setProgress({ ...progress, phase: `${walletLabel(target.wallets.find(w => walletID(w.address) === walletID(address))!)} · ${progress.phase}` }); },
+        update: snapshot => { if (running.current !== controller || controller.signal.aborted) return; const id = walletID(snapshot.wallet); if (!stateRef.current.wallets.some(w => walletID(w.address) === id)) return; rememberAnchor(); const next = { ...snapshotsRef.current, [id]: snapshot }; snapshotsRef.current = next; setSnapshots(next); },
+      });
+      if (running.current === controller && Object.values(snapshotsRef.current).some(s => visibleSnapshot(s, target.hidden[walletID(s.wallet)] ?? []).positions.some(p => p.history?.status === 'syncing'))) setMessage('Fee history is incomplete. See position progress/notices; Refresh retries paused or unavailable reads.');
+    } catch (failure) { if (running.current === controller) { pauseSnapshots(); if (controller.signal.aborted) setMessage('History sync paused. Refresh resumes saved progress.'); else setError(failure instanceof RpcError ? failure.message : 'Portfolio loading failed. Check your connection and try again.'); } }
+    finally { if (running.current === controller) { running.current = null; setHistoryBusy(false); setBusy(false); setProgress(null); setPending(new Set()); } }
   }
   function saveSettings(event: FormEvent) {
     event.preventDefault();
@@ -377,29 +409,43 @@ export default function App() {
     pendingRemovals.current = removed;
     const next: WalletState = { wallets: draftWallets, selected: ids.has(state.selected) || state.selected === 'all' && draftWallets.length > 1 ? state.selected : draftWallets.length > 1 ? 'all' : draftWallets[0] ? walletID(draftWallets[0].address) : '', lists: Object.fromEntries(Object.entries(state.lists).filter(([id]) => id === 'all' || ids.has(id)).map(([id, list]) => [id, { ...list, chainId: list.chainId !== null && !networkIds.includes(list.chainId) ? null : list.chainId }])), hidden: Object.fromEntries(Object.entries(state.hidden).filter(([id]) => ids.has(id))) };
     const walletSaveWarning = persist(next);
-    if (!walletSaveWarning) pendingRemovals.current = removed.filter(w => { const warning = removeWalletData(storage, w.address); notice(warning); return Boolean(warning); });
+    if (!walletSaveWarning) pendingRemovals.current = removed.filter(w => { const warning = removeWalletData(storage, w.address); const historyWarning = historyStore.reset(w.address); notice(warning); notice(historyWarning); return Boolean(warning || historyWarning); });
     else if (removed.length) notice('Removal could not be saved. Old wallet data remains in browser storage; retry Save when storage is available.');
+    for (const w of draftWallets) for (const oldId of settingsBefore.current.networkIds) if (!networkIds.includes(oldId)) notice(historyStore.suspend(w.address, oldId));
     const nextSnapshots: Record<string, Snapshot> = {};
-    for (const w of draftWallets) { const id = walletID(w.address); if (snapshots[id]) { const s = snapshots[id]; const chains = networkIds.map(chainId => s.chains?.find(c => c.chainId === chainId) ?? { chainId, block: null, updatedAt: null, positions: [], complete: false, warnings: [], status: 'unavailable' as const }); nextSnapshots[id] = { ...s, chains, positions: chains.flatMap(c => c.positions), complete: chains.every(c => c.complete), updatedAt: Math.max(0, ...chains.map(c => c.updatedAt ?? 0)) }; } }
+    for (const w of draftWallets) { const id = walletID(w.address); if (snapshots[id]) { const s = snapshots[id]; const chains = networkIds.map(chainId => s.chains?.find(c => c.chainId === chainId) ?? { chainId, block: null, updatedAt: null, positions: [], complete: false, warnings: [], status: 'unavailable' as const }); nextSnapshots[id] = hydrateHistory({ ...s, chains, positions: chains.flatMap(c => c.positions), complete: chains.every(c => c.complete), updatedAt: Math.max(0, ...chains.map(c => c.updatedAt ?? 0)) }, historyStore, trackClaimed); } }
+    if (!publicRpc && !validApiKey(key.trim())) for (const id of Object.keys(nextSnapshots)) nextSnapshots[id] = pauseHistory(nextSnapshots[id]);
     snapshotsRef.current = nextSnapshots; setSnapshots(nextSnapshots);
     const nextPreferences = { ...preferences, wallet: draftWallets[0]?.address ?? '', publicRpc, mode: 'live' as const }; setPreferences(nextPreferences);
+    savedTracking.current = trackClaimed; notice(saveHistorySettings(storage, trackClaimed));
     notice(savePreferences(storage, nextPreferences)); notice(saveApiKey(storage, key.trim())); notice(saveNetworks(storage, networkIds));
     setSettingsOpen(false); setError(''); setEditorPending(false); focusPortfolio();
     if (publicRpc || validApiKey(key.trim())) void load(next); else setMessage('Wallets saved. Add an Infura key or choose public RPC in Settings to refresh.');
   }
   function demo() { stopRun(); setError(''); setMessage(''); setStatusVisible(true); updatePreferences({ mode: 'demo' }); setDemoState(fictionalWallets().state); setSettingsOpen(false); focusPortfolio(); }
   function forgetKey() { stopRun(); setKey(''); settingsBefore.current.key = ''; const warning = saveApiKey(browserStorage(), ''); notice(warning); if (!warning) setMessage('The API key has been removed from this browser.'); }
-  function resetScan(address: string) { try { for (const n of networks.filter(supportsV4)) browserStorage()?.removeItem(scanKey(address as SavedWallet['address'], n)); if (!browserStorage()) throw new Error(); setMessage('Saved v4 scans cleared for this wallet on all networks. Refresh to resume discovery.'); } catch { setError('Browser storage is unavailable. The saved scan could not be cleared.'); } }
+  function resetScan(address: string) { stopRun(); try { for (const n of networks.filter(supportsV4)) browserStorage()?.removeItem(scanKey(address as SavedWallet['address'], n)); if (!browserStorage()) throw new Error(); setMessage('Saved v4 scans cleared for this wallet on all networks. Refresh to resume discovery.'); } catch { setError('Browser storage is unavailable. The saved scan could not be cleared.'); } }
+  function resetFeeHistory(address: string) {
+    stopRun(); const warning = historyStore.reset(address); notice(warning);
+    const next = { ...snapshotsRef.current }, id = walletID(address);
+    if (next[id]) {
+      const clear = (p: Position) => { const { history: _history, ...rest } = p; return rest; };
+      next[id] = { ...next[id], positions: next[id].positions.map(clear), chains: next[id].chains?.map(c => ({ ...c, positions: c.positions.map(clear) })) };
+      snapshotsRef.current = next; setSnapshots(next);
+    }
+    setResetHistoryWallet(null); setMessage(warning ? 'Local history reset is incomplete. Review the storage notice before reloading.' : 'Local fee history cleared. v3 rebuilds on Refresh; v4 needs two new observations. Wallets, balances and settings are kept.');
+  }
   const connection = <form onSubmit={saveSettings} noValidate aria-label="Portfolio settings">
     <WalletEditor wallets={draftWallets} onChange={setDraftWallets} onEditingChange={setEditorPending}/>
     <fieldset><legend>Infura</legend><label className="sr-only" htmlFor="api-key">API key</label><input id="api-key" type="password" value={key} onChange={e => setKey(e.target.value)} autoComplete="off" placeholder="API key" disabled={publicRpc} aria-describedby="key-note"/><p id="key-note" className="field-note">Saved separately in this browser on Save. Anyone with access to this browser profile can read the plain-text key. Forget API key removes it. Positions are read directly from RPC.</p><label className="provider-option"><input type="checkbox" checked={publicRpc} onChange={e => setPublicRpc(e.target.checked)}/> Use public RPC instead</label>{publicRpc && <p className="field-note">The listed public providers receive chain queries. No key is sent. History scans may be rate-limited or unavailable.</p>}</fieldset>
     <fieldset><legend>Monitored networks</legend><p className="field-note">At least one network. These settings control reads for all saved wallets; display filters only change lists.</p><div className="network-options">{networkOptions.map(n => { const supported = supportsV3(n) || supportsV4(n); return <label className="network-option" key={n.id}><input type="checkbox" checked={networkIds.includes(n.id)} disabled={!supported} onChange={e => setNetworkIds(old => e.target.checked ? [...old, n.id] : old.filter(id => id !== n.id))}/><span>{n.name}<small>{supported ? supportsV4(n) ? 'v3 + v4' : 'v3 only' : 'No supported deployment'}{publicRpc && supported && ` · ${n.publicRPC ? new URL(n.publicRPC).hostname : 'Public RPC unavailable'}`}</small></span></label>; })}</div></fieldset>
+    <fieldset><legend>Fee history</legend><label className="provider-option"><input type="checkbox" checked={trackClaimed} onChange={e => setTrackClaimed(e.target.checked)}/> Track Claimed Fees</label><p className="field-note">Request-heavy v3 on-chain scanning; off by default. Save applies this choice. Refresh resumes bounded checkpoints. v4 claims and opening dates remain untracked. Daily v3 history needs historical RPC state; v4 records only actual refresh observations while this page runs. Gaps and missing prices stay unavailable.</p></fieldset>
     <label className="appearance-row">Appearance<span className="select-control"><select value={preferences.theme} onChange={e => updatePreferences({ theme: e.target.value as Theme })}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select><Icon name="chevron"/></span></label>
-    <details className="data-settings"><summary>Hidden Positions</summary><p>Excluded from totals and All Wallets. Show restores a position. History and collection are unavailable.</p>{shownState.wallets.map(w => { const id = walletID(w.address), hidden = shownState.hidden[id] ?? []; return hidden.length ? <section className="hidden-group" key={id}><h3>{walletLabel(w)}</h3>{hidden.map(identity => { const [, chain, version, nft] = identity.split(':'); return <div key={identity}><span>{networkById(Number(chain)).name} · {version} · #{nft}</span><button type="button" className="text-button" onClick={() => showHidden(id, identity)} aria-label={`Show position ${nft}, ${networkById(Number(chain)).name}, ${walletLabel(w)}`}>Show</button></div>; })}</section> : null; })}{!Object.values(shownState.hidden).some(ids => ids.length) && <p>No hidden positions.</p>}</details>
+    <details className="data-settings"><summary>Hidden Positions</summary><p>Excluded from totals and All Wallets. Show restores a position. Hidden positions do not contribute to fee history or returns; observation baselines restart when shown.</p>{shownState.wallets.map(w => { const id = walletID(w.address), hidden = shownState.hidden[id] ?? []; return hidden.length ? <section className="hidden-group" key={id}><h3>{walletLabel(w)}</h3>{hidden.map(identity => { const [, chain, version, nft] = identity.split(':'); return <div key={identity}><span>{networkById(Number(chain)).name} · {version} · #{nft}</span><button type="button" className="text-button" onClick={() => showHidden(id, identity)} aria-label={`Show position ${nft}, ${networkById(Number(chain)).name}, ${walletLabel(w)}`}>Show</button></div>; })}</section> : null; })}{!Object.values(shownState.hidden).some(ids => ids.length) && <p>No hidden positions.</p>}</details>
     {error && <p className="form-error" role="alert">{error}</p>}{storageNotice && <p className="field-note" role="status">{storageNotice}</p>}{message && <p className="field-note" role="status">{message}</p>}
     {editorPending && <p className="field-note">Add or Apply the wallet edit, or cancel it, before Save.</p>}
     <div className="settings-actions"><button className="primary-button" type="submit" disabled={editorPending}>Save</button><button className="secondary-button" type="button" onClick={demo}>Use demo data</button></div>
-    <details className="data-settings"><summary>Data & privacy</summary><p>Wallets, lists, the key, last available portfolios and scan progress are saved only in this browser. Clearing site storage removes them. Prices come from CoinGecko/DefiLlama; pool estimates come from GeckoTerminal when Details opens or Yield sorting is selected. <a href="https://github.com/poolser-app/web/blob/codex/web-prototype/docs/PRIVACY.md" target="_blank" rel="noopener noreferrer">Data flow ↗</a></p>{state.wallets.map(w => <button className="text-button" type="button" key={w.address} disabled={busy} onClick={() => resetScan(w.address)}>Clear saved v4 scan · {walletLabel(w)}</button>)}{key && <button className="text-button" type="button" onClick={forgetKey}>Forget API key</button>}</details>
+    <details className="data-settings"><summary>Data & privacy</summary><p>Wallets, lists, the key, last available portfolios, token fee history and scan progress are saved only in this browser. Clearing site storage removes them. Prices come from CoinGecko/DefiLlama; pool estimates come from GeckoTerminal when Details opens or Yield sorting is selected. <a href="https://github.com/poolser-app/web/blob/codex/web-prototype/docs/PRIVACY.md" target="_blank" rel="noopener noreferrer">Data flow ↗</a></p>{state.wallets.map(w => <button className="text-button" type="button" key={w.address} disabled={busy} onClick={() => resetScan(w.address)}>Clear saved v4 scan · {walletLabel(w)}</button>)}{state.wallets.map(w => <div key={`history-${w.address}`}><button className="text-button" type="button" onClick={() => setResetHistoryWallet(walletID(w.address))}>Reset local fee history · {walletLabel(w)}</button>{resetHistoryWallet === walletID(w.address) && <div className="field-note"><p>This immediately removes this wallet’s local daily/claimed history on every network and cancels running reads. v3 can be rebuilt; unobserved v4 days cannot be recovered. Wallets, settings and last balances are kept.</p><button type="button" onClick={() => resetFeeHistory(w.address)}>Reset history for {walletLabel(w)}</button><button className="text-button" type="button" onClick={() => setResetHistoryWallet(null)}>Keep history</button></div>}</div>)}{key && <button className="text-button" type="button" onClick={forgetKey}>Forget API key</button>}</details>
   </form>;
   const selectedIndex = shownState.wallets.findIndex(w => walletID(w.address) === shownState.selected), pages = ['all', ...shownState.wallets.map(w => walletID(w.address))], pageIndex = all ? 0 : selectedIndex + 1;
   return <div className="app-shell">
@@ -407,12 +453,12 @@ export default function App() {
     <header className="app-header"><button type="button" className="wordmark" onClick={() => { focusPortfolio(); window.scrollTo({ top: 0, behavior: 'instant' }); }} aria-label="Poolser home"><img src="/brand/AppLogo.png" width="28" height="28" alt=""/>Poolser</button>{shownState.wallets.length > 0 ? <label className="wallet-selector"><span className="sr-only">Select wallet</span><select value={shownState.selected} onChange={e => select(e.target.value)}>{shownState.wallets.length > 1 && <option value="all">All {shownState.wallets.length} wallets</option>}{shownState.wallets.map(w => <option key={w.address} value={walletID(w.address)}>{walletLabel(w)}</option>)}</select></label> : <span className="wallet-badge">no wallet</span>}<div className="header-tools"><button className={`icon-button ${busy ? 'refreshing' : ''}`} aria-label="Refresh" disabled={busy || !shownState.wallets.length} onClick={() => inDemo ? demo() : void load()}><Icon name="refresh"/></button><button className="icon-button" aria-label="Settings" onClick={openSettings}><Icon name="settings"/></button></div></header>
     {shownState.wallets.length > 1 && <nav className="wallet-pages" aria-label="Wallet pages"><button className={`chip ${all ? 'selected' : ''}`} aria-label="All Wallets" aria-current={all ? 'page' : undefined} onClick={() => select('all')}><svg aria-hidden="true" viewBox="0 0 34 20" width="28" height="18"><ellipse cx="12" cy="10" rx="9" ry="7" fill="none" stroke="currentColor" strokeWidth="2"/><ellipse cx="22" cy="10" rx="9" ry="7" fill="none" stroke="currentColor" strokeWidth="2"/></svg>All</button><button className="text-button" aria-label="Previous wallet page" disabled={pageIndex === 0} onClick={() => select(pages[pageIndex - 1])}>←</button><span>{all ? 'All Wallets' : `${selectedIndex + 1} / ${shownState.wallets.length}`}{inDemo ? ' · Demo' : ''}</span><button className="text-button" aria-label="Next wallet page" disabled={pageIndex === pages.length - 1} onClick={() => select(pages[pageIndex + 1])}>→</button></nav>}
     {selected && <details className="wallet-address"><summary>{walletLabel(selected)} · address & help</summary><code>{selected.address}</code><button className="text-button" onClick={() => void copyText(selected.address, setMessage)}>Copy full address</button><p>Monitoring this public address needs no wallet connection. Wallets and portfolios stay in this browser; RPC providers receive public address queries.</p></details>}
-    {(shownState.wallets.length > 0 || busy) && (busy || statusVisible) && <section className={`refresh-status ${busy ? 'updating' : ''}`} aria-label="Refresh status" onFocus={() => setStatusFocused(true)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setStatusFocused(false); }}><span className={`refresh-state-icon ${busy ? 'refreshing' : ''}`} aria-hidden="true"><Icon name={busy ? 'refresh' : complete && !inDemo && !message && !error ? 'check' : 'info'}/></span><div className="refresh-copy"><p className="refresh-heading" role="status">{busy ? <>Refreshing wallets <span>· {completed}/{networkIds.length * state.wallets.length}</span></> : inDemo ? 'Fictional data · not connected' : message || (complete ? 'Refresh complete' : 'Portfolio includes partial or stale data')}</p>{busy && <><p className="refresh-phase" title={progress?.phase}>{progress?.phase ?? 'Connecting to selected networks…'}</p><progress max={networkIds.length * state.wallets.length} value={completed} aria-label="Wallet networks completed"/></>}</div>{busy ? <button className="text-button" disabled={running.current?.signal.aborted} onClick={() => { running.current?.abort(); setMessage('Pausing refresh…'); }}>Pause refresh</button> : <button className="icon-button dismiss-status" aria-label="Dismiss refresh status" onClick={() => { setStatusVisible(false); document.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]')?.focus({ preventScroll: true }); }}>×</button>}</section>}
-    <main id="portfolio" tabIndex={-1} aria-label="Portfolio overview" aria-busy={busy}>
+    {(shownState.wallets.length > 0 || busy) && (busy || statusVisible) && <section className={`refresh-status ${busy ? 'updating' : ''}`} aria-label="Refresh status" onFocus={() => setStatusFocused(true)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setStatusFocused(false); }}><span className={`refresh-state-icon ${busy ? 'refreshing' : ''}`} aria-hidden="true"><Icon name={busy ? 'refresh' : complete && !inDemo && !message && !error ? 'check' : 'info'}/></span><div className="refresh-copy"><p className="refresh-heading" role="status">{busy ? <>{historyBusy ? 'Syncing fee history' : 'Refreshing wallets'} {!historyBusy && <span>· {completed}/{networkIds.length * state.wallets.length}</span>}</> : inDemo ? 'Fictional data · not connected' : message || (complete ? 'Refresh complete' : 'Portfolio includes partial or stale data')}</p>{busy && <><p className="refresh-phase" title={progress?.phase}>{progress?.phase ?? 'Connecting to selected networks…'}</p>{!historyBusy && <progress max={networkIds.length * state.wallets.length} value={completed} aria-label="Wallet networks completed"/>}</>}</div>{busy ? <button className="text-button" disabled={running.current?.signal.aborted} onClick={() => { running.current?.abort(); setMessage('Pausing refresh…'); }}>{historyBusy ? 'Pause history sync' : 'Pause refresh'}</button> : <button className="icon-button dismiss-status" aria-label="Dismiss refresh status" onClick={() => { setStatusVisible(false); document.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]')?.focus({ preventScroll: true }); }}>×</button>}</section>}
+    <main id="portfolio" tabIndex={-1} aria-label="Portfolio overview" aria-busy={busy && !historyBusy}>
       {!shownState.wallets.length ? <section className="setup-card"><h1>Settings</h1>{connection}</section> : all ? <AllWallets state={shownState} snapshots={shownSnapshots} busy={busy} pending={pending} onSelect={select} onView={changeView} onHide={hide} chainIds={networkIds}/> : snapshot ? <Portfolio key={snapshot.wallet} snapshot={snapshot} view={shownState.lists[shownState.selected]} onViewChange={patch => changeView(shownState.selected, patch)} onHide={p => hide(shownState.selected, p)} chainIds={networkIds}/> : <section className="empty-positions"><h1>{busy ? 'Loading portfolio' : 'No portfolio data available'}</h1><p>{busy ? 'Reading selected networks. Unknown balances are not zero.' : 'Refresh to load this wallet.'}</p></section>}
       {shownState.wallets.length > 0 && <>{error && <p className="form-error" role="alert">{error}</p>}{storageNotice && <p className="field-note" role="status">{storageNotice}</p>}{message && <p className="field-note" role="status">{message}</p>}</>}
     </main>
-    <footer className="app-footer"><span className={!complete ? 'stale' : ''}><i aria-hidden="true"/>{busy ? 'Updating…' : inDemo ? 'Fictional data · not connected' : (all ? lastUpdate : snapshot?.updatedAt ?? 0) > 0 ? `Last available update ${new Date(all ? lastUpdate : snapshot!.updatedAt).toLocaleString()}${!complete ? ' · incomplete' : ''}` : 'No portfolio data available'}</span><a href="https://github.com/poolser-app/web" target="_blank" rel="noopener noreferrer">Source ↗</a></footer><p className="prototype-note">Read-only prototype<span>Independent of Uniswap Labs and the Uniswap Protocol.</span></p>
+    <footer className="app-footer"><span className={!complete ? 'stale' : ''}><i aria-hidden="true"/>{busy && !historyBusy ? 'Updating…' : inDemo ? 'Fictional data · not connected' : (all ? lastUpdate : snapshot?.updatedAt ?? 0) > 0 ? `Last available update ${new Date(all ? lastUpdate : snapshot!.updatedAt).toLocaleString()}${!complete ? ' · incomplete' : ''}` : 'No portfolio data available'}</span><a href="https://github.com/poolser-app/web" target="_blank" rel="noopener noreferrer">Source ↗</a></footer><p className="prototype-note">Read-only prototype<span>Independent of Uniswap Labs and the Uniswap Protocol.</span></p>
     {settingsOpen && <Modal title="Settings" onClose={closeSettings}>{connection}</Modal>}
   </div>;
 }

@@ -260,3 +260,46 @@ Isolated headless Chromium checks against `/tests/wallets.html` passed:
 The final light/dark/narrow/200% presentation rerun passed after these fixes. Browser checks use temporary profiles and fictional data, without modifying an existing browser session. No new runtime or test dependency is committed. Full screen-reader, physical-device and Safari/Firefox application coverage remains a release acceptance gap.
 
 Allocation keyboard activation was also verified at 320×480: Enter on a legend entry focused the matching visible wallet header, retained its highlight and exposed the count/value descriptions; Enter then opened that wallet.
+
+## Fee history and realized returns (#4)
+
+Validated 29 November 2026 in an isolated web clone on top of prototype commit `dcf9aa4` (merged #14/#15/#16). Base remains `codex/web-prototype`; prototype #7 toward main remains open. Native baseline `7c1e0ab` was read directly, including financial math/services/views and actual compact/card screenshots. No native changes, merge or deployment are included. The local shared brand revision remains `dc734b0513d7a642bf2bc37f391115e942daa8c7`.
+
+### Deterministic checks
+
+106 Node tests pass, comprising the existing 83 and 23 new financial/history/RPC regressions. Strict TypeScript/production build and pinned brand hash checks pass. Cases include uint256 wrapping/high accumulators/Q128/6-and-18 decimal scaling, native one-liquidity-change math, Collect minus principal, completed no-Collect zero, price gaps/token labels, exact mint/time searches, minimum one-day age, capital × age weighting, hidden exclusions, missing-versus-zero days and real calendar/DST/non-hour-zone boundaries.
+
+Persistence/recovery cases cover adaptive bounded/resumed scans without duplicate sums, partial APR suppression, archive failure, cancelled windows, reset rejecting late writes, schema/size/value corruption, quota/unavailable/removal failures, whitelist stripping accidental credential fields, timezone reloads, reorg/lagging-node/mid-run fork invalidation and one shared serial budget across two wallets' history reads. Two regressions exercise a cached two-position v4 history followed by missing discovery or failed-position `pool=null`, reload and recovery: prior days remain, the baseline is interrupted and the missing interval earns no invented amount. Empty incomplete ownership preserves history; proven complete empty ownership, explicit Hide and scoped Reset may clear it. Disabled networks break observation baselines. Streamed RPC bodies stop/cancel above 8 MB.
+
+### Actual browser review
+
+An isolated headless Google Chrome profile exercised `/tests/history.html` and the real App with fictional offline demo data. There were no page exceptions. Checked 7/14/30 calendar slots; hover/focus/tap/Enter and Arrow/Home/End date/value parity; recorded totals/average context and known-zero/unknown/partial bars; single Today output; footer day counts/mini bars and Today/best-day explanation; claimed token amounts without USD; syncing/unknown/young/zero/gap fixtures; Details Opened/eligible position Pool level, keyboard Escape and focus return; and All Wallets' eligible weighted APR/partial claims with no aggregate crest/Pool level/water.
+
+Light/dark layouts were checked at desktop width and 320×480, including 200% root text, reachable Done and no document-width overflow. A touch-enabled context exercised period/bar activation. A controlled browser clock advanced across local midnight and verified that the new dated Today slot stayed unavailable, with no blue data bar and no invented observation. The real Settings form was checked for Track Claimed Fees Save/Cancel/reopen/reload and the two-step wallet-specific reset/Keep history flow without a key or live wallet request. Captures contain only fictional portfolios:
+
+- [Desktop](screenshots/history-light.png), [real App](screenshots/history-app.png).
+- [Mobile light](screenshots/history-light-mobile.png), [mobile dark](screenshots/history-dark-mobile.png).
+- [200% light](screenshots/history-light-large.png), [200% dark](screenshots/history-dark-large.png).
+
+The fixtures and optional public CORS probe (`/tests/history-live.html`) are excluded from the production bundle. Full screen-reader, physical-device, Safari/Firefox and final application release acceptance remain under #6. These checks do not claim full assistive-technology acceptance or all-provider availability.
+
+### Public RPC evidence and limits
+
+`POOLSER_RPC_URL=https://ethereum-rpc.publicnode.com npm run test:history:live` dynamically discovered a recent public v3 sample without saving/printing its owner, NFT ID, amounts or portfolio. At block **26,521,703**, actual headers and exact fee-growth fields were read and a resumable checkpoint was kept. Historical creation was **not** located, claimed status remained **syncing**, and **0** daily records were inferred: the provider returned the sanitized archive-access limitation. The checkpoint/current-read probe passed; complete live archive reconstruction did not. Deterministic encoded contract/log fixtures cover complete reconstruction and the failure/resume boundaries. No personal Infura key was requested or used.
+
+The default dRPC attempt did not obtain a funded sample after its log-window restrictions; no complete-history result is claimed for it. Actual browser CORS through PublicNode at block **26,521,713** passed `eth_blockNumber`, the new `eth_getBlockByNumber` path and two current public pool-growth reads, with no wallet/key request. That browser probe establishes current CORS reads only, not historical archive coverage. These block/provider observations may change; they are not a 12-network availability matrix.
+
+### Review fixes and remaining constraints
+
+Review corrected pruning that previously treated a temporarily missing/failed position as a sale and could erase irreplaceable v4 days. It also corrected known metric screen-reader labels hiding their displayed amounts, reset/snapshot fallback interactions, disabled-network observation baselines, final-head failure suppression, finalising prior-day partial records, local-midnight label rollover, restored corrupt-history notices before refresh and bounded RPC body reading. The regression suite and browser cases were rerun after the applicable changes.
+
+Full all-time v3 history can require many bounded passes and a provider with historical state/log access; the application never promotes a capped/failed pass to complete. It conservatively omits ambiguous liquidity/Collect days instead of native's approximate interpolation. v4 claims/opening dates remain untracked, and observed daily allocation is explicitly partial/estimated rather than continuous closed-page monitoring. Cache/storage bounds are visible and can leave additional histories unavailable. Shared brand/artwork/motion are unchanged. #10 crest/water motion, broader #11 lifecycle/settings/notifications, signing/Collect and production remain outside this change. Issue #4 stays open for authorized review/merge.
+
+
+### Syncing follow-up
+
+The first implementation capped history work per Refresh without automatically continuing, so an idle page could retain Syncing indefinitely. The follow-up publishes balances first and continues finite work at that same fixed block, in bounded passes on the existing global budget. Up to 50 NFTs share a claimed-log window; independently persisted ceilings prevent overlap from double-counting. Visible per-position percentages/block counts and the history-only phase distinguish actual work, Pause and provider-blocked Unavailable states.
+
+113 deterministic tests pass after the follow-up. New regressions cover automatic completion beyond one work bound, a two-NFT history sharing 30 windows rather than 60, different saved ceilings without duplicate Collect sums, cancellation/reset between passes, bounded archive failure, checkpoint failure without an infinite loop, a daily queue larger than 12 positions and wallet-level history updates preserving fixed-block balances/times and v4 observation counts.
+
+The real App was exercised through `/tests/history-sync.html` on a separate QA origin with mocked RPC and accelerated fixture pacing. Two fictional v3 positions completed claimed history and 30 daily records automatically, without another Refresh. Pause kept results/checkpoints and Refresh resumed. The blocked variant stopped with visible sanitized archive errors and Unavailable rather than idle Syncing. These fixtures contain only fictional wallets and never make an external RPC request; transport pacing remains separately tested. The user's live preview was observed advancing through actual checkpoint counts without extracting or persisting credentials or a portfolio snapshot. Historical-provider limits can still leave a position explicitly unavailable; no complete-history state is inferred from a work cap or error.

@@ -8,6 +8,23 @@ export class RpcError extends Error {
   constructor(message: string, kind: RpcError['kind']) { super(message); this.kind = kind; }
 }
 
+export const rpcBodyLimit = 8_000_000;
+async function readRpcJSON(response: Response) {
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const decoder = new TextDecoder(); let size = 0, body = '';
+  try {
+    for (;;) {
+      const chunk = await reader.read(); if (chunk.done) break;
+      size += chunk.value.byteLength;
+      if (size > rpcBodyLimit) { await reader.cancel(); throw new RpcError('RPC response exceeded the bounded read size. Use smaller log windows.', 'range'); }
+      body += decoder.decode(chunk.value, { stream: true });
+    }
+    body += decoder.decode();
+    try { return JSON.parse(body); } catch { return null; }
+  } finally { reader.releaseLock(); }
+}
+
 export function aborted(signal?: AbortSignal) { signal?.throwIfAborted(); }
 export function delay(ms: number, signal?: AbortSignal): Promise<void> {
   aborted(signal);
@@ -68,7 +85,7 @@ export class Rpc {
     this.budget = options.budget ?? new RequestBudget(options.creditsPerSecond);
   }
 
-  async request<T>(method: 'eth_call' | 'eth_getLogs' | 'eth_blockNumber' | 'eth_chainId', params: unknown[] = []): Promise<T> {
+  async request<T>(method: 'eth_call' | 'eth_getLogs' | 'eth_blockNumber' | 'eth_chainId' | 'eth_getBlockByNumber', params: unknown[] = []): Promise<T> {
     let release!: () => void;
     const previous = this.queue;
     const finished = new Promise<void>(resolve => { release = resolve; });
@@ -100,7 +117,7 @@ export class Rpc {
       });
       if (response.status === 429 || response.status >= 500) throw new RpcError('RPC is busy or rate-limited. Try again shortly.', 'transient');
       // Some providers return useful JSON-RPC range errors with HTTP 400/403.
-      const data = await response.json().catch(() => null);
+      const data = await readRpcJSON(response);
       if (data?.error) {
         const message = String(data.error.message ?? '').toLowerCase();
         if (data.error.code === 3 || message.includes('revert')) throw new RpcError('Contract read reverted.', 'revert');

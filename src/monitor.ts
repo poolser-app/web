@@ -1,20 +1,23 @@
 import type { Address } from 'viem';
 import { loadPortfolio } from './portfolio.ts';
 import { networkById, rpcEndpoint, validSelection } from './networks.ts';
-import { RequestBudget, RpcError } from './rpc.ts';
+import { syncHistory } from './historyChain.ts';
+import { pauseHistory } from './historyStore.ts';
+import { RequestBudget, RpcError, Rpc, Reader } from './rpc.ts';
 import type { ChainState, Progress, Snapshot, StorageLike } from './types.ts';
+import type { HistoryStore } from './historyStore.ts';
 
 export const positionKey = (wallet: string, chainId: number, version: 3 | 4, id: string) => `${wallet.toLowerCase()}:${chainId}:v${version}:${id}`;
 
 type NetworkLoadOptions = Parameters<typeof loadNetworks>[0];
 
 export async function loadWallets(options: Omit<NetworkLoadOptions, 'wallet' | 'previous' | 'update' | 'progress'> & {
-  wallets: { wallet: Address; previous?: Snapshot | null }[];
+  wallets: { wallet: Address; previous?: Snapshot | null; hidden?: readonly string[] }[];
   update: (wallet: Address, snapshot: Snapshot) => void;
   progress: (wallet: Address, progress: Progress) => void;
 }): Promise<Snapshot[]> {
   const budget = options.budget ?? new RequestBudget(options.creditsPerSecond);
-  return Promise.all(options.wallets.map(({ wallet, previous }) => loadNetworks({ ...options, wallet, previous, budget,
+  return Promise.all(options.wallets.map(({ wallet, previous, hidden }) => loadNetworks({ ...options, wallet, previous, hidden, budget,
     update: snapshot => options.update(wallet, snapshot),
     progress: progress => options.progress(wallet, progress),
   })));
@@ -25,6 +28,7 @@ export async function loadNetworks(options: {
   signal: AbortSignal; storage: StorageLike | null; previous?: Snapshot | null;
   update: (snapshot: Snapshot) => void; progress: (progress: Progress) => void;
   fetcher?: typeof fetch; budget?: RequestBudget; creditsPerSecond?: number;
+  historyStore?: HistoryStore; trackClaimed?: boolean; hidden?: readonly string[];
 }): Promise<Snapshot> {
   if (!validSelection(options.networkIds)) throw new RpcError('Select at least one supported network.', 'invalid');
   const budget = options.budget ?? new RequestBudget(options.creditsPerSecond);
@@ -63,4 +67,34 @@ export async function loadNetworks(options: {
     publish();
   }));
   return snapshot();
+}
+
+export async function syncWalletHistories(options: {
+  wallets: { snapshot: Snapshot; hidden: readonly string[] }[]; publicRPC: boolean; key: string;
+  signal: AbortSignal; store: HistoryStore; trackClaimed: boolean; budget: RequestBudget; fetcher?: typeof fetch;
+  update: (snapshot: Snapshot) => void; progress: (wallet: Address, progress: Progress) => void;
+}) {
+  await Promise.all(options.wallets.map(async ({ snapshot, hidden }) => {
+    let current = snapshot;
+    await Promise.all((snapshot.chains ?? []).filter(c => c.block !== null && ['ready', 'partial'].includes(c.status)).map(async chain => {
+      const network = networkById(chain.chainId), endpoint = rpcEndpoint(network, options.publicRPC, options.key);
+      if (!endpoint || !chain.positions.some(p => p.version === 3)) return;
+      const publish = (positions: Snapshot['positions'], warnings: string[]) => {
+        options.signal.throwIfAborted();
+        const chains = current.chains!.map(c => c.chainId === chain.chainId ? { ...c, positions, warnings: [...new Set([...chain.warnings, ...warnings])] } : c);
+        current = { ...current, chains, positions: chains.flatMap(c => c.positions), warnings: chains.flatMap(c => c.warnings.map(w => `${networkById(c.chainId).name}: ${w}`)) };
+        options.update(current);
+      };
+      try {
+        const reader = new Reader(new Rpc(endpoint, options.signal, { budget: options.budget, fetcher: options.fetcher }), BigInt(chain.block!), network);
+        await syncHistory({ reader, wallet: snapshot.wallet, positions: chain.positions, store: options.store, trackClaimed: options.trackClaimed, hidden, ownershipComplete: chain.complete,
+          progress: p => options.progress(snapshot.wallet, { ...p, chainId: chain.chainId, phase: `${network.name} · ${p.phase}` }),
+          update: result => publish(result.positions, result.warnings),
+        });
+      } catch {
+        options.signal.throwIfAborted();
+        publish(pauseHistory({ ...snapshot, positions: current.chains!.find(c => c.chainId === chain.chainId)!.positions, chains: undefined }).positions, ['Fee history stopped before completion. Refresh to resume; current balances are unchanged.']);
+      }
+    }));
+  }));
 }

@@ -1,4 +1,5 @@
 import { zeroAddress } from 'viem';
+import { dayKey, dayStarts, timeZone } from './historyMath.ts';
 import { chain } from './contracts.ts';
 import type { Position, Snapshot, Token } from './types.ts';
 
@@ -14,5 +15,7 @@ const sample = (version: 3 | 4, lowerPrice: number, upperPrice: number): Positio
 });
 
 export function demoSnapshot(): Snapshot {
-  return { wallet: zeroAddress, block: '0', updatedAt: Date.now(), complete: true, demo: true, warnings: [], positions: [sample(3, 2800, 3600), sample(4, 2400, 3000)] };
+  const now = Date.now();
+  const positions = [sample(3, 2800, 3600), sample(4, 2400, 3000)].map(p => ({ ...p, history: { status: p.version === 3 ? 'complete' as const : 'untracked' as const, claimed: p.version === 3 ? ['600000000', '20000000000000000'] as [string, string] : null, openedAt: p.version === 3 ? now - 120 * 86400000 : null, timeZone: timeZone(), days: Object.fromEntries(dayStarts(now, p.version === 3 ? 30 : 7).map((date, i) => [dayKey(date), { raw0: String((i % 5 + 2) * (p.version === 3 ? 1000000 : 250000)), raw1: '0', partial: p.version === 4 || i === 0, source: p.version === 3 ? 'chain' as const : 'observed' as const }])) } }));
+  return { wallet: zeroAddress, block: '0', updatedAt: Date.now(), complete: true, demo: true, warnings: [], positions };
 }

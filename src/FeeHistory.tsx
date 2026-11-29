@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { dailySeries } from './historyMath.ts';
 import type { ChartDay } from './historyMath.ts';
 import { usd } from './math.ts';
@@ -6,6 +6,20 @@ import type { Position } from './types.ts';
 
 const dateLabel = (key: string) => new Date(`${key}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 const describe = (day: ChartDay) => `${dateLabel(day.key)} · ${day.value === null ? 'Unavailable' : `${usd(day.value)}${day.partial ? ' · partial' : ''}`}${day.observed ? ' · refresh observations' : ''}`;
+export function useCalendarNow() {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const update = () => {
+      clearTimeout(timer); const current = Date.now(); setNow(current);
+      const next = new Date(current); next.setHours(24, 0, 0, 0);
+      timer = setTimeout(update, next.getTime() - current + 50);
+    };
+    update(); window.addEventListener('focus', update); document.addEventListener('visibilitychange', update);
+    return () => { clearTimeout(timer); window.removeEventListener('focus', update); document.removeEventListener('visibilitychange', update); };
+  }, []);
+  return now;
+}
 export function FeeHistoryChart({ positions, now, incomplete = false }: { positions: Position[]; now: number; incomplete?: boolean }) {
   const [period, setPeriod] = useState(7), [selected, setSelected] = useState<string | null>(null);
   const days = dailySeries(positions, now, period, incomplete), known = days.filter(d => d.value !== null);

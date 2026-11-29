@@ -14,8 +14,8 @@ import colors from './brand/colors.json';
 import { priceAddress } from './prices.ts';
 import { poolStats, poolStatsTTL, poolYield } from './poolStats.ts';
 import type { PoolResult } from './poolStats.ts';
-import { FeeHistoryChart, DailyMiniBars, dailyExplanation } from './FeeHistory.tsx';
-import { claimedLabel, positionReturn, returnSummary } from './historyMath.ts';
+import { FeeHistoryChart, DailyMiniBars, dailyExplanation, useCalendarNow } from './FeeHistory.tsx';
+import { claimedLabel, positionReturn, returnSummary, timeZone } from './historyMath.ts';
 import { HistoryStore, hydrateHistory, readHistorySettings, saveHistorySettings } from './historyStore.ts';
 import { demoSnapshot } from './demo.ts';
 import { NetworkAvatar, TokenAvatar } from './Avatar.tsx';
@@ -69,7 +69,7 @@ export function PositionCard({ position: p, demo, stale = false, actions, identi
   const network = networkById(p.chainId);
   const r = range(p);
   const returns = positionReturn(p, Date.now());
-  const recordedDays = Object.keys(p.history?.days ?? {}).length;
+  const recordedDays = p.history?.timeZone === timeZone() ? Object.keys(p.history.days).length : 0;
   const [details, setDetails] = useState(false);
   const feeLabel = unclaimedLabel(p);
   const knownFees = p.fees0 !== null && p.fees1 !== null;
@@ -221,7 +221,8 @@ function PositionList({ snapshot, view, onViewChange, onHide, chainIds }: { snap
 
 export function Portfolio({ snapshot, view, onViewChange, onHide, chainIds }: { snapshot: Snapshot; view?: Partial<ListOptions>; onViewChange?: (patch: Partial<ListOptions>) => void; onHide?: (p: Position) => void; chainIds?: number[] }) {
   const total = totals(snapshot, 'valueUSD'), fees = totals(snapshot, 'feesUSD');
-  const returns = returnSummary(snapshot.positions, Date.now(), !snapshot.complete);
+  const now = useCalendarNow();
+  const returns = returnSummary(snapshot.positions, now, !snapshot.complete);
   const [localView, setLocalView] = useState<ListOptions>({ ...defaultListOptions });
   const current = { ...localView, ...view };
   return <>
@@ -229,7 +230,7 @@ export function Portfolio({ snapshot, view, onViewChange, onHide, chainIds }: { 
     <section className="portfolio-summary" aria-label="Portfolio summary"><Crest/>
       <div className="summary-metrics"><div className="summary-fees"><p>{fees.partial ? 'Unclaimed fees · partial' : 'Unclaimed fees'}</p><strong>{usd(fees.value)}</strong></div><div className="summary-value"><p>{total.partial ? 'Total value · partial' : 'Total value'}</p><strong>{usd(total.value)}</strong></div></div>
       <p className={`partial-note ${fees.partial || total.partial ? '' : 'reserved'}`} aria-hidden={!fees.partial && !total.partial}>Partial totals include known values and labelled stale data.</p>
-      <FeeHistoryChart positions={snapshot.positions} now={Date.now()} incomplete={!snapshot.complete}/>
+      <FeeHistoryChart positions={snapshot.positions} now={now} incomplete={!snapshot.complete}/>
       <div className="summary-stats"><HelpMetric label="Claimed" value={returns.syncing ? 'Syncing…' : `${usd(returns.claimed)}${returns.claimed !== null && returns.partial ? ' · partial' : ''}`} explanation={historyHelp}/><HelpMetric label="Pool level" value={percent(returns.level)} explanation={levelHelp}/><HelpMetric label="APR" value={percent(returns.apr)} explanation={aprHelp}/></div>
       {returns.eligible > 0 && <p className="history-note">Returns use {returns.eligible} of {snapshot.positions.length} positions{!snapshot.complete ? ' · portfolio partial/stale' : ''}.</p>}
     </section>
@@ -243,6 +244,7 @@ const walletLabel = (wallet: SavedWallet) => wallet.name || short(wallet.address
 const percentage = (value: number | null, total: number | null) => value === null || total === null || total <= 0 ? '—' : value > 0 && value / total < .01 ? '<1%' : `${Math.round(value / total * 100)}%`;
 
 function AllWallets({ state, snapshots, busy, pending, onSelect, onView, onHide, chainIds }: { state: WalletState; snapshots: Record<string, Snapshot>; busy: boolean; pending: Set<string>; onSelect: (id: string) => void; onView: (id: string, patch: Partial<ListOptions>) => void; onHide: (wallet: string, p: Position) => void; chainIds: number[] }) {
+  const now = useCalendarNow();
   const [highlight, setHighlight] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string[]>([]);
   function focusWallet(id: string) { setHighlight(id); document.getElementById(`wallet-open-${id}`)?.focus(); }
@@ -250,7 +252,7 @@ function AllWallets({ state, snapshots, busy, pending, onSelect, onView, onHide,
   function aggregate(field: 'total' | 'fees') { const known = rows.flatMap(r => r[field].value === null ? [] : [r[field].value!]); return { value: known.length ? known.reduce((a, b) => a + b, 0) : null, partial: rows.some(r => r[field].partial) }; }
   const total = aggregate('total'), fees = aggregate('fees');
   const returnPositions = rows.flatMap(r => r.snapshot?.positions ?? []);
-  const returns = returnSummary(returnPositions, Date.now(), rows.some(r => !r.snapshot?.complete));
+  const returns = returnSummary(returnPositions, now, rows.some(r => !r.snapshot?.complete));
   const sorted = [...rows].sort((a, b) => a.total.value === null ? b.total.value === null ? 0 : 1 : b.total.value === null ? -1 : b.total.value - a.total.value);
   return <>
     <section className="all-summary" aria-label="All Wallets summary"><header><h1>All wallets</h1><span>{rows.length} wallets</span></header><p>Total value{total.partial ? ' · partial' : ''}</p><strong className="all-value" tabIndex={0} aria-label={`Total value: ${usd(total.value)}${total.partial ? ", partial" : ""}`}>{usd(total.value)}</strong>

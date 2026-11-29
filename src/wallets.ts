@@ -1,4 +1,5 @@
 import { isAddress } from 'viem';
+import { historyKey } from './historyStore.ts';
 import type { Address } from 'viem';
 import { range } from './math.ts';
 import { positionKey } from './monitor.ts';
@@ -96,6 +97,7 @@ export function removeWalletData(storage: StorageLike | null, address: string): 
     if (!storage) throw new Error();
     storage.removeItem(walletSnapshotKey(address));
     for (const network of supportedNetworks.filter(supportsV4)) storage.removeItem(scanKey(address as Address, network));
+    for (const network of supportedNetworks) storage.removeItem(historyKey(address, network.id));
     const legacySnapshot = storage.getItem(snapshotKey);
     if (legacySnapshot) {
       let parsed: unknown;

@@ -101,3 +101,13 @@ test('a successful price response after cancellation never becomes a price or st
   await assert.rejects(prices.get([token]), { name: 'AbortError' });
   assert.equal(requests, 1);
 });
+
+test('oversized streamed RPC/log bodies are cancelled before buffering the response and remain a range failure', async () => {
+  let cancelled = false;
+  const rpc = new Rpc('https://rpc.invalid', new AbortController().signal, { fetcher: async () => new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array(8_000_001)); },
+    cancel() { cancelled = true; },
+  })) });
+  await assert.rejects(rpc.request('eth_getLogs'), error => error instanceof RpcError && error.kind === 'range');
+  assert.equal(cancelled, true);
+});

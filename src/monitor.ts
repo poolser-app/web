@@ -3,18 +3,19 @@ import { loadPortfolio } from './portfolio.ts';
 import { networkById, rpcEndpoint, validSelection } from './networks.ts';
 import { RequestBudget, RpcError } from './rpc.ts';
 import type { ChainState, Progress, Snapshot, StorageLike } from './types.ts';
+import type { HistoryStore } from './historyStore.ts';
 
 export const positionKey = (wallet: string, chainId: number, version: 3 | 4, id: string) => `${wallet.toLowerCase()}:${chainId}:v${version}:${id}`;
 
 type NetworkLoadOptions = Parameters<typeof loadNetworks>[0];
 
 export async function loadWallets(options: Omit<NetworkLoadOptions, 'wallet' | 'previous' | 'update' | 'progress'> & {
-  wallets: { wallet: Address; previous?: Snapshot | null }[];
+  wallets: { wallet: Address; previous?: Snapshot | null; hidden?: readonly string[] }[];
   update: (wallet: Address, snapshot: Snapshot) => void;
   progress: (wallet: Address, progress: Progress) => void;
 }): Promise<Snapshot[]> {
   const budget = options.budget ?? new RequestBudget(options.creditsPerSecond);
-  return Promise.all(options.wallets.map(({ wallet, previous }) => loadNetworks({ ...options, wallet, previous, budget,
+  return Promise.all(options.wallets.map(({ wallet, previous, hidden }) => loadNetworks({ ...options, wallet, previous, hidden, budget,
     update: snapshot => options.update(wallet, snapshot),
     progress: progress => options.progress(wallet, progress),
   })));
@@ -25,6 +26,7 @@ export async function loadNetworks(options: {
   signal: AbortSignal; storage: StorageLike | null; previous?: Snapshot | null;
   update: (snapshot: Snapshot) => void; progress: (progress: Progress) => void;
   fetcher?: typeof fetch; budget?: RequestBudget; creditsPerSecond?: number;
+  historyStore?: HistoryStore; trackClaimed?: boolean; hidden?: readonly string[];
 }): Promise<Snapshot> {
   if (!validSelection(options.networkIds)) throw new RpcError('Select at least one supported network.', 'invalid');
   const budget = options.budget ?? new RequestBudget(options.creditsPerSecond);

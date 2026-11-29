@@ -2,6 +2,7 @@ import { isAddress } from 'viem';
 import type { Address } from 'viem';
 import { readNetworks, supportedNetworks, supportsV3, supportsV4 } from './networks.ts';
 import type { Theme } from './theme.ts';
+import { validGrowth } from './historyStore.ts';
 import { priced } from './math.ts';
 import type { ChainState, Position, Snapshot, StorageLike, Token } from './types.ts';
 
@@ -65,6 +66,7 @@ function position(v: unknown, chainId: number): Position {
     !(v.pool === undefined || v.pool === null || typeof v.pool === 'string' && new RegExp(`^0x[0-9a-fA-F]{${v.version === 3 ? 40 : 64}}$`).test(v.pool) && !/^0x0+$/.test(v.pool)) ||
     !tick(v.lower) || !tick(v.upper) || !(v.tick === null || tick(v.tick)) || !uint(v.liquidity) ||
     !['amount0', 'amount1', 'fees0', 'fees1', 'valueUSD', 'feesUSD'].every(k => amount(v[k])) ||
+    !(v.growth === undefined || validGrowth(v.growth)) ||
     !Array.isArray(v.errors) || !v.errors.every(e => typeof e === 'string' && e.length < 1000)) throw new Error();
   const token0 = token(v.token0), token1 = token(v.token1);
   if (token0.decimals === null && (v.amount0 !== null || v.fees0 !== null) || token1.decimals === null && (v.amount1 !== null || v.fees1 !== null) ||
@@ -73,7 +75,7 @@ function position(v: unknown, chainId: number): Position {
   return { id: v.id, chainId, version: v.version as 3 | 4, token0, token1, fee: v.fee as number | null, pool: v.pool as Position['pool'] ?? null,
     lower: Number(v.lower), upper: Number(v.upper), tick: v.tick as number | null, liquidity: v.liquidity,
     amount0: v.amount0 as number | null, amount1: v.amount1 as number | null, fees0: v.fees0 as number | null, fees1: v.fees1 as number | null,
-    valueUSD: v.valueUSD as number | null, feesUSD: v.feesUSD as number | null, errors: v.errors as string[] };
+    valueUSD: v.valueUSD as number | null, feesUSD: v.feesUSD as number | null, errors: v.errors as string[], ...(validGrowth(v.growth) ? { growth: { liquidity: v.growth.liquidity, inside0: v.growth.inside0, inside1: v.growth.inside1, last0: v.growth.last0, last1: v.growth.last1 } } : {}) };
 }
 
 export function readSnapshot(storage: StorageLike | null, wallet: string, networkIds: number[], key = snapshotKey): { snapshot: Snapshot | null; warning?: string } {
@@ -110,7 +112,7 @@ export function saveSnapshot(storage: StorageLike | null, snapshot: Snapshot, ke
       chainId: s.chainId, block: s.block, updatedAt: s.updatedAt, warnings: s.warnings, positions: s.positions.map(p => ({
         id: p.id, chainId: p.chainId, version: p.version, token0: { address: p.token0.address, symbol: p.token0.symbol, decimals: p.token0.decimals, price: p.token0.price },
         token1: { address: p.token1.address, symbol: p.token1.symbol, decimals: p.token1.decimals, price: p.token1.price }, fee: p.fee, pool: p.pool, lower: p.lower, upper: p.upper, tick: p.tick, liquidity: p.liquidity,
-        amount0: p.amount0, amount1: p.amount1, fees0: p.fees0, fees1: p.fees1, valueUSD: p.valueUSD, feesUSD: p.feesUSD, errors: p.errors,
+        amount0: p.amount0, amount1: p.amount1, fees0: p.fees0, fees1: p.fees1, valueUSD: p.valueUSD, feesUSD: p.feesUSD, errors: p.errors, ...(p.growth ? { growth: { liquidity: p.growth.liquidity, inside0: p.growth.inside0, inside1: p.growth.inside1, last0: p.growth.last0, last1: p.growth.last1 } } : {}),
       })),
     })) }));
     return null;

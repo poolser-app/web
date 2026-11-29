@@ -40,6 +40,8 @@ export function fixture(options: { chain?: Network; balanceFailsFor?: 3 | 4; max
       case 'collect': if (options.collectFails || from?.toLowerCase() !== owners[String((args[0] as { tokenId: bigint }).tokenId)]?.toLowerCase()) throw new Error('revert'); result = [0n, 0n]; break;
       case 'getPool': result = pool; break;
       case 'slot0': result = [sqrtAt(200000), 200000, 0, 0, 0, 0, true]; break;
+      case 'feeGrowthGlobal0X128': case 'feeGrowthGlobal1X128': result = 0n; break;
+      case 'ticks': result = [10n ** 16n, 0n, 0n, 0n, 0n, 0n, 0, true]; break;
       case 'symbol': result = to.toLowerCase() === usdc ? 'USDC' : 'WETH'; break;
       case 'decimals': if (options.decimalsFail) return '0x'; result = to.toLowerCase() === usdc ? 6 : 18; break;
       case 'getPoolAndPositionInfo': result = [{ currency0: zeroAddress, currency1: usdc, fee: 500, tickSpacing: 10, hooks: zeroAddress }, packed(-210000, -190000)]; break;

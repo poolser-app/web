@@ -46,6 +46,8 @@ Completed v3 history without Collect events is a known zero even without prices.
 
 **Settings → Data & privacy → Reset local fee history · [wallet]** opens a wallet-specific confirmation before immediately cancelling work and clearing only that wallet's fee history on every network. v3 can rebuild on Refresh; v4 needs two new observations and its removed days cannot be recovered. Wallets, keys, list controls and last balances are kept. This is independent of Clear saved v4 scan, which resets ownership discovery only. Storage failures stay visible. [Privacy/data flow](docs/PRIVACY.md) explains the local token-amount caches and RPC traffic.
 
+For Soft Crest/fee-water boundaries and lifecycle checks use `/tests/motion.html` with `level=0|.25|.5|1|1.5`, `state=complete|unknown|syncing|paused|blocked|unpriced|young`, `theme=dark` or `large`. These fixtures use the real summary and fictional eligible returns, with ordinary-refresh and unmount controls.
+
 For fictional browser cases use `/tests/history.html` with `state=syncing|unknown|unpriced|zero|young|gaps`, `theme=dark` or `large`. The offline demo also contains clearly fictional history. These fixtures are excluded from production. `test:history:live` discovers a public sample without saving/printing owners, IDs or balances and probes real fee-growth/history reads; public-provider failures remain distinct from deterministic tests.
 
 ## Checks
@@ -70,7 +72,7 @@ For manual presentation edge cases, run the dev server and open `/tests/presenta
 
 ## Next milestones
 
-Wallet collection, decorative motion, operational settings and production deployment have separate [roadmap issues](https://github.com/poolser-app/.github/issues/1). Native menu-bar integration and widgets remain native features.
+Wallet collection, operational settings and production deployment have separate [roadmap issues](https://github.com/poolser-app/.github/issues/1). Native menu-bar integration and widgets remain native features.
 
 - [native](https://github.com/poolser-app/native): implementation reference and financial fixtures.
 - [brand](https://github.com/poolser-app/brand): shared guide and original artwork.

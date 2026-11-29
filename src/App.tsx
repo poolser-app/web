@@ -20,6 +20,7 @@ import { HistoryStore, hydrateHistory, pauseHistory, readHistorySettings, saveHi
 import { demoSnapshot } from './demo.ts';
 import { NetworkAvatar, TokenAvatar } from './Avatar.tsx';
 import { applyTheme } from './theme.ts';
+import { SummaryDecoration } from './SummaryDecoration.tsx';
 import type { Theme } from './theme.ts';
 import type { Position, Progress, Snapshot, StorageLike } from './types.ts';
 
@@ -50,14 +51,6 @@ function Modal({ title, onClose, children, className }: { title: string; onClose
   }} onCancel={event => { event.preventDefault(); onClose(); }}>
     <header className="dialog-header"><h2 id={titleId}>{title}</h2><button className="text-button" onClick={onClose}>{title === 'Settings' ? 'Cancel' : 'Done'}</button></header>{children}
   </dialog>;
-}
-
-function Crest() {
-  const edge = 'M1000 0H750C570 0 540 55.18 390 50.84C140 32.86 110 60.76 0 59.52';
-  return <div className="crest" aria-hidden="true">
-    <svg viewBox="0 0 1000 62" preserveAspectRatio="none"><defs><linearGradient id="crest-gradient"><stop stopColor="#2E82F0"/><stop offset=".34" stopColor="#30B8A6"/><stop offset=".7" stopColor="#59CC6B"/></linearGradient><linearGradient id="crest-rim" x2="0" y2="1"><stop stopColor="white" stopOpacity=".3"/><stop offset=".5" stopColor="white" stopOpacity="0"/></linearGradient><clipPath id="crest-clip"><path d={`${edge}V0Z`}/></clipPath></defs><g clipPath="url(#crest-clip)"><path fill="url(#crest-gradient)" d={`${edge}V0Z`}/><path fill="url(#crest-rim)" d={`${edge}V0Z`}/></g><path d={edge} fill="none" stroke="var(--card)" strokeOpacity=".4" strokeWidth=".6"/></svg>
-    <span className="eyes"><i/><i/></span>
-  </div>;
 }
 
 function HelpMetric({ label, explanation, value = '—', valueLabel }: { label: string; explanation: string; value?: ReactNode; valueLabel?: string }) {
@@ -228,7 +221,7 @@ export function Portfolio({ snapshot, view, onViewChange, onHide, chainIds }: { 
   const current = { ...localView, ...view };
   return <>
     <h1 className="sr-only">Portfolio</h1>
-    <section className="portfolio-summary" aria-label="Portfolio summary"><Crest/>
+    <section className="portfolio-summary" aria-label="Portfolio summary"><SummaryDecoration level={returns.level}/>
       <div className="summary-metrics"><div className="summary-fees"><p>{fees.partial ? 'Unclaimed fees · partial' : 'Unclaimed fees'}</p><strong>{usd(fees.value)}</strong></div><div className="summary-value"><p>{total.partial ? 'Total value · partial' : 'Total value'}</p><strong>{usd(total.value)}</strong></div></div>
       <p className={`partial-note ${fees.partial || total.partial ? '' : 'reserved'}`} aria-hidden={!fees.partial && !total.partial}>Partial totals include known values and labelled stale data.</p>
       <FeeHistoryChart positions={snapshot.positions} now={now} incomplete={!snapshot.complete}/>
@@ -422,7 +415,7 @@ export default function App() {
     setSettingsOpen(false); setError(''); setEditorPending(false); focusPortfolio();
     if (publicRpc || validApiKey(key.trim())) void load(next); else setMessage('Wallets saved. Add an Infura key or choose public RPC in Settings to refresh.');
   }
-  function demo() { stopRun(); setError(''); setMessage(''); setStatusVisible(true); updatePreferences({ mode: 'demo' }); setDemoState(fictionalWallets().state); setSettingsOpen(false); focusPortfolio(); }
+  function demo() { stopRun(); setError(''); setMessage(''); setStatusVisible(true); updatePreferences({ mode: 'demo' }); setDemoState(inDemo ? shownState : fictionalWallets().state); setSettingsOpen(false); focusPortfolio(); }
   function forgetKey() { stopRun(); setKey(''); settingsBefore.current.key = ''; const warning = saveApiKey(browserStorage(), ''); notice(warning); if (!warning) setMessage('The API key has been removed from this browser.'); }
   function resetScan(address: string) { stopRun(); try { for (const n of networks.filter(supportsV4)) browserStorage()?.removeItem(scanKey(address as SavedWallet['address'], n)); if (!browserStorage()) throw new Error(); setMessage('Saved v4 scans cleared for this wallet on all networks. Refresh to resume discovery.'); } catch { setError('Browser storage is unavailable. The saved scan could not be cleared.'); } }
   function resetFeeHistory(address: string) {

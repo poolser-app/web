@@ -303,3 +303,44 @@ The first implementation capped history work per Refresh without automatically c
 113 deterministic tests pass after the follow-up. New regressions cover automatic completion beyond one work bound, a two-NFT history sharing 30 windows rather than 60, different saved ceilings without duplicate Collect sums, cancellation/reset between passes, bounded archive failure, checkpoint failure without an infinite loop, a daily queue larger than 12 positions and wallet-level history updates preserving fixed-block balances/times and v4 observation counts.
 
 The real App was exercised through `/tests/history-sync.html` on a separate QA origin with mocked RPC and accelerated fixture pacing. Two fictional v3 positions completed claimed history and 30 daily records automatically, without another Refresh. Pause kept results/checkpoints and Refresh resumed. The blocked variant stopped with visible sanitized archive errors and Unavailable rather than idle Syncing. These fixtures contain only fictional wallets and never make an external RPC request; transport pacing remains separately tested. The user's live preview was observed advancing through actual checkpoint counts without extracting or persisting credentials or a portfolio snapshot. Historical-provider limits can still leave a position explicitly unavailable; no complete-history state is inferred from a work cap or error.
+
+## Soft Crest and fee water (#10)
+
+Validated 29 November 2026 in an isolated clone from `8af6b9aa2b72f0d820589541ba6e7d714baa43ec` (merged history PR #17), with base `codex/web-prototype`. Prototype #7 remains open toward main. The native reference checkout and existing history preview were untouched; QA used a separate localhost origin on port 5188. Native `PoolBrand.swift` and `GraphitePositionCard.swift` matched the audited `7c1e0ab22bc952626d7dd18de14645c07ecacad6` files byte-for-byte. Their actual compact/roomy and light/dark pool-level captures were inspected alongside the browser results. Shared brand revision remains `dc734b0513d7a642bf2bc37f391115e942daa8c7`; no shared asset, token or font adoption was needed.
+
+### Deterministic checks
+
+128 Node tests pass, including 15 new motion/geometry/eligibility/contrast tests. New cases cover full-height 0/25/50/100/150% fills, empty/full boundaries, tapering waves, invalid inputs, native eye phase timings/poses, damped slosh, finite frame work, ordinary refresh without replay, sparse 12–24 second waits, hover rate limiting, background/offscreen cancellation and resume, reduced motion at mount and during entrance/blink/pouring, disposal/late callbacks, history/price/error/hidden eligibility and the existing APR age floor. No financial formula or history synchronization code changed.
+
+Strict TypeScript/production build and local pinned-brand hash checks pass. Diff/local Markdown link checks and staged/full-change secret checks pass. Existing history reconstruction, continuation/batching/checkpoints, Pause/resume and snapshot tests remain in the passing suite. These deterministic checks do not claim a fresh live RPC/archive-provider matrix.
+
+### Actual browser review
+
+An isolated Chromium profile exercised the real summary through `/tests/motion.html`, without external requests, keys or saved live wallets. The matrix covered 0/25/50/100/150% at 1000px and 320px viewport widths in both appearances (20 combinations). Assertions checked exact 40/62px crest and 34/52px eye sizes, full-card surface heights, truly empty/full paths, the actual labelled percentage above 100%, opaque semantic jade/blue bars, hidden decorative accessibility content and no document-width overflow. Unknown, syncing, paused, provider-blocked and missing-price fixtures had no water; the young-position case preserved the existing level/APR distinction. Light/dark 320px layouts at 200% root text kept figures and explanations usable.
+
+A controlled browser clock captured the peek (440ms), retreat (730ms), pop (980ms) and settle (1500ms), with financial figures present from the first frame and identical metric bounding boxes throughout. The water reached its target and stopped settling after three seconds. The actual 12-second scheduled blink, brief pointer-hover blink, ordinary snapshot refresh, unmount during a blink, live Reduced Motion change during entrance/pouring, preference restoration without replay and real offscreen IntersectionObserver cancellation/resume passed. Initial reduced motion used only the 150ms eye opacity dissolve, flat immediate water and no blink over a 25-second browser-clock interval.
+
+A separate headed Chromium run used a temporary default profile without focus emulation and switched to another tab. Actual `document.visibilityState` changed to `hidden`; the active entrance/pour settled, stayed fixed while hidden, and returned to `visible` without replay. This checks real browser visibility events, rather than substituting a synthetic visibility property. Timer disposal and late callback rejection are also covered with the deterministic scheduler.
+
+The real StrictMode App was reviewed with offline demo data: All Wallets retained its gradient and had no crest/water/Pool level; opening a wallet mounted the signature; Refresh preserved the selected wallet, stable financial geometry and settled eyes/water; returning to All Wallets removed the decoration. Touch date/period activation, keyboard chart values, Pool level explanation/Escape/focus return and narrow layout passed. No page exceptions or external requests occurred in the final fixture/App reviews.
+
+Full-water compositing was checked against the pinned sRGB gradient and front/back opacities, including either single layer and the combined surface. Worst secondary-text contrast is **4.67:1 light / 4.56:1 dark**; primary text exceeds 4.5:1 and opaque jade/blue data bars exceed 3:1. Actual captures were inspected to confirm that water stays behind figures, chart and crest, with no opaque strip hiding high fill.
+
+### Fictional captures
+
+| Case | Captures |
+| --- | --- |
+| Full summary, 0/25/50/100/150% | [Light](screenshots/motion-boundaries-light.png), [dark](screenshots/motion-boundaries-dark.png) |
+| Desktop, half/full (>100%) | [Light half](screenshots/motion-light-desktop-half.png), [light full](screenshots/motion-light-desktop-full.png), [dark half](screenshots/motion-dark-desktop-half.png), [dark full](screenshots/motion-dark-desktop-full.png) |
+| 320px mobile, half/full (>100%) | [Light half](screenshots/motion-light-mobile-half.png), [light full](screenshots/motion-light-mobile-full.png), [dark half](screenshots/motion-dark-mobile-half.png), [dark full](screenshots/motion-dark-mobile-full.png) |
+| 200% text at 320px | [Light](screenshots/motion-light-large.png), [dark](screenshots/motion-dark-large.png) |
+| Native entrance phases | [Peek](screenshots/motion-peek.png), [retreat](screenshots/motion-retreat.png), [pop](screenshots/motion-pop.png), [settle](screenshots/motion-settle.png) |
+| Real offline App / unavailable fill | [Wallet summary](screenshots/motion-app.png), [syncing](screenshots/motion-syncing.png) |
+
+The boundary strip arranges actual rendered fixture summaries in separate same-origin frames; it does not paint or substitute water/financial content. Fixtures expose `level`, `state`, `theme` and `large` URL options plus ordinary-refresh/unmount controls. They are excluded from the production build. Captures contain only fictional data; no personal RPC key or wallet snapshot was requested, read or persisted.
+
+### Review fixes and limits
+
+Browser review caught an unbound native `requestAnimationFrame` invocation; callbacks now use browser-bound wrappers. It also found that demo Refresh discarded wallet selection and remounted the overview; refreshing an already open demo now keeps its wallet/list state. The affected real-App and lifecycle checks passed after the fixes. Production history, pricing, eligibility, hidden/network exclusions and automatic bounded synchronization were not rewritten.
+
+The browser preserves native geometry, artwork and phase targets, using cubic smoothstep interpolation between eye targets rather than claiming identical SwiftUI interpolation at every subframe. It adapts native scene activity to document visibility plus viewport intersection. Safari/Firefox, physical devices and a full screen-reader audit remain release acceptance work under #6; browser role/keyboard/touch checks here do not replace that matrix. Public RPC/archive availability was not retested for this visual change. No merge, deployment, Collect/signing, notifications, native or App Store change is included. Issue #10 remains open pending explicitly authorized review/merge. GitHub checks, when unreported, are not a CI pass.

@@ -15,5 +15,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["src", "vite.config.ts", "tests/presentation.tsx", "tests/refresh.tsx", "tests/details.tsx", "tests/wallets.tsx", "tests/history.tsx", "tests/history-sync.tsx", "tests/motion.tsx", "tests/operations.tsx"]
+  "include": ["src", "vite.config.ts", "tests/presentation.tsx", "tests/refresh.tsx", "tests/details.tsx", "tests/wallets.tsx", "tests/history.tsx", "tests/history-sync.tsx", "tests/motion.tsx", "tests/operations.tsx", "tests/collect.tsx"]
 }

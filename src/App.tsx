@@ -25,6 +25,9 @@ import { RefreshScheduler } from './refreshScheduler.ts';
 import { appendDiagnostic, diagnosticMessages, diagnosticText } from './diagnostics.ts';
 import type { Diagnostic, DiagnosticCode } from './diagnostics.ts';
 import { RangeNotifications, displayRangeNotification, notificationState, requestRangePermission } from './rangeNotifications.ts';
+import { Modal } from './Modal.tsx';
+import { useCollect } from './Collect.tsx';
+import { canCollect } from './collect.ts';
 import { SummaryDecoration } from './SummaryDecoration.tsx';
 import type { Theme } from './theme.ts';
 import type { Position, Progress, Snapshot, StorageLike } from './types.ts';
@@ -40,30 +43,13 @@ function Icon({ name }: { name: 'refresh' | 'settings' | 'info' | 'chevron' | 'c
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{name === 'refresh' ? <><path d="M19 8a8 8 0 1 0 1 7M19 3v5h-5"/></> : name === 'settings' ? <><path d="M3 6h7m4 0h7M3 12h2m4 0h12M3 18h11m4 0h3"/><circle cx="12" cy="6" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></> : name === 'info' ? <><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/></> : name === 'check' ? <path d="m5 12 4 4L19 6"/> : <path d="m6 9 6 6 6-6"/>}</svg>;
 }
 
-function Modal({ title, onClose, children, className }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = title === 'Settings' ? 'settings-title' : 'details-title';
-  useEffect(() => {
-    const node = dialog.current, opener = document.activeElement;
-    node?.showModal();
-    return () => { node?.close(); if (opener instanceof HTMLElement) opener.focus({ preventScroll: true }); };
-  }, []);
-  return <dialog className={className} ref={dialog} aria-labelledby={titleId} onKeyDown={event => {
-    if (event.key !== 'Tab') return;
-    const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), summary, [tabindex="0"]')).filter(node => node.checkVisibility());
-    const target = event.shiftKey ? controls.at(-1) : controls[0];
-    if (document.activeElement === (event.shiftKey ? controls[0] : controls.at(-1))) { event.preventDefault(); target?.focus(); }
-  }} onCancel={event => { event.preventDefault(); onClose(); }}>
-    <header className="dialog-header"><h2 id={titleId}>{title}</h2><button className="text-button" onClick={onClose}>{title === 'Settings' ? 'Cancel' : title === 'Logs' ? 'Dismiss' : 'Done'}</button></header>{children}
-  </dialog>;
-}
 
 function HelpMetric({ label, explanation, value = '—', valueLabel }: { label: string; explanation: string; value?: ReactNode; valueLabel?: string }) {
   const [open, setOpen] = useState(false);
   return <><button className="metric" aria-label={`${label}: ${value === '—' ? 'unavailable' : typeof value === 'string' ? value : valueLabel ?? ''}. Show explanation`} onClick={event => { event.currentTarget.focus({ preventScroll: true }); setOpen(true); }}><span>{label} <Icon name="info"/></span><strong>{value}</strong></button>{open && <Modal title={label} onClose={() => setOpen(false)}><p className="explanation">{explanation}</p></Modal>}</>;
 }
 
-export function PositionCard({ position: p, demo, stale = false, actions, identity }: { position: Position; demo?: boolean; stale?: boolean; actions?: ReactNode; identity?: string }) {
+export function PositionCard({ position: p, demo, stale = false, actions, identity, onCollect }: { onCollect?: (p: Position) => void; position: Position; demo?: boolean; stale?: boolean; actions?: ReactNode; identity?: string }) {
   const network = networkById(p.chainId);
   const r = range(p);
   const returns = positionReturn(p, Date.now());
@@ -87,7 +73,7 @@ export function PositionCard({ position: p, demo, stale = false, actions, identi
   return <article id={`position-${identity ?? `${p.chainId}-${p.version}-${p.id}`}`} className={`position ${r.status}`} aria-label={`${hasPair ? `${r.base}/${r.quote}` : 'Unread position'}, ${network.name}, Uniswap v${p.version}, ${r.title}${stale ? ", stale data" : ""}`}>
     <header className="position-header">
       <div className="position-identity"><div className="token-pair"><TokenAvatar token={base.decimals === null ? base : { ...base, address: priceAddress(base.address, network) as typeof base.address }} chainId={network.id} demo={demo}/><TokenAvatar token={quote.decimals === null ? quote : { ...quote, address: priceAddress(quote.address, network) as typeof quote.address }} chainId={network.id} demo={demo}/><NetworkAvatar name={network.name} iconURL={network.iconURL} demo={demo}/></div><div><h3 className="pair">{hasPair ? `${r.base}/${r.quote}` : 'Position unavailable'}</h3><p className="caption">{network.name} · v{p.version} · {fee}{stale && " · stale"}</p></div></div>
-      <div className="position-value"><strong>{usd(p.valueUSD)}</strong><span className={knownFees && (p.feesUSD ?? 0) > 0 ? 'fee-amount' : 'quiet'}>{feeLabel}</span></div>
+      <div className="position-value"><strong>{usd(p.valueUSD)}</strong><span className={knownFees && (p.feesUSD ?? 0) > 0 ? 'fee-amount' : 'quiet'}>{feeLabel}</span>{onCollect && canCollect(p) && <button className="collect-button collect-desktop secondary-button" onClick={() => onCollect(p)}>Collect</button>}</div>
     </header>
     <div className="range-heading"><span>Price range · {r.quote}</span><span className="status"><b aria-hidden="true">●</b> {r.title}</span></div>
     <div className="price-label-track" style={{ height: Math.max(34, badgeSize.height + 6) }} role="img" aria-label={r.current === null ? "Current price unavailable" : `Current price ${formatPrice(r.current)} ${r.quote} per ${r.base}${r.clamped ? ". Price is beyond the displayed scale" : ""}`}>
@@ -101,6 +87,7 @@ export function PositionCard({ position: p, demo, stale = false, actions, identi
     {r.distance && <p className="distance">{r.distance.endsWith('below') ? '↙' : '↗'} {r.distance} range</p>}
     {!!p.errors.length && <ul className="read-errors">{p.errors.map(error => <li key={error}>{error}</li>)}</ul>}
     <footer className="position-footer"><HelpMetric label="Claimed" value={claimedLabel(p)} explanation={historyHelp}/><HelpMetric label="APR since open" value={percent(returns.apr)} explanation={aprHelp}/>{recordedDays > 0 && <HelpMetric label="Daily fees" valueLabel={`${recordedDays} recorded days`} value={<>{recordedDays} days <DailyMiniBars positions={[p]} now={Date.now()}/></>} explanation={dailyExplanation(p, Date.now())}/>}<button className="details-button" aria-label={`Details for ${r.base}/${r.quote}, ${network.name}, v${p.version}`} title="Details" onClick={event => { event.currentTarget.focus({ preventScroll: true }); setDetails(true); }}><Icon name="info"/></button></footer>
+    {onCollect && canCollect(p) && <button className="collect-button collect-mobile secondary-button" onClick={() => onCollect(p)}>Collect</button>}
     {p.history?.status === 'syncing' && <div className="history-progress" role="status"><span>{p.history.syncState === 'blocked' ? 'History unavailable' : p.history.syncState === 'paused' ? 'History paused' : 'Syncing claimed history'}{p.history.scanProgress && ` · ${p.history.scanProgress.percent}% scanned · ${Number(p.history.scanProgress.remaining).toLocaleString('en-US')} blocks remaining`}</span>{p.history.scanProgress && <progress max={100} value={p.history.scanProgress.percent} aria-label="Claimed history blocks scanned"/>}</div>}
     {p.history?.notice && <p className="history-note">{p.history.notice}</p>}
     {actions}
@@ -178,7 +165,8 @@ function PositionActions({ position: p, snapshot, onHide, onChain }: { position:
   </div>{notice && <p className="field-note" role="status">{notice}</p>}</details>;
 }
 
-function PositionList({ snapshot, view, onViewChange, onHide, chainIds }: { snapshot: Snapshot; view: ListOptions; onViewChange: (patch: Partial<ListOptions>) => void; onHide?: (p: Position) => void; chainIds?: number[] }) {
+function PositionList({ snapshot, view, onViewChange, onHide, chainIds, onRefresh }: { onRefresh?: () => void; snapshot: Snapshot; view: ListOptions; onViewChange: (patch: Partial<ListOptions>) => void; onHide?: (p: Position) => void; chainIds?: number[] }) {
+  const collect = useCollect(snapshot, JSON.stringify(view), onRefresh);
   const [yields, setYields] = useState<Record<string, number | null>>({});
   const [yieldLoading, setYieldLoading] = useState(false);
   const marketIdentity = snapshot.positions.map(p => `${p.chainId}:${p.version}:${p.id}:${p.pool}:${p.fee}`).join('|');
@@ -200,7 +188,7 @@ function PositionList({ snapshot, view, onViewChange, onHide, chainIds }: { snap
   const attention = snapshot.positions.filter(p => ['outOfRange', 'nearEdge', 'unknown'].includes(range(p).status) || p.errors.length > 0);
   const positions = listPositions(snapshot.positions, view, p => yields[positionIdentity(snapshot.wallet, p)] ?? null);
   return <>
-    <h2 className="sr-only">Positions</h2>
+    <h2 className="sr-only">Positions</h2>{collect.toolbar}{collect.dialog}
     <nav className="position-controls" aria-label="Position filters">
       <div><button className={`chip ${!view.attentionOnly ? 'selected' : ''}`} aria-pressed={!view.attentionOnly} onClick={() => onViewChange({ attentionOnly: false })}>All {snapshot.positions.length}</button><button className={`chip attention ${view.attentionOnly ? 'selected' : ''}`} aria-pressed={view.attentionOnly} onClick={() => onViewChange({ attentionOnly: true })}>Needs attention {attention.length}</button></div>
       <label className="select-control"><span className="sr-only">Sort positions</span><select value={view.sort} onChange={e => onViewChange({ sort: e.target.value as ListOptions['sort'] })}><option value="valueUSD">Sort: Value</option><option value="feesUSD">Sort: Unclaimed Fees</option><option value="yield">Sort: Yield (24h)</option><option value="pair">Sort: Pair</option></select><Icon name="chevron"/></label>
@@ -213,12 +201,12 @@ function PositionList({ snapshot, view, onViewChange, onHide, chainIds }: { snap
       </div></details>
     </nav>
     {view.sort === 'yield' && <p className="field-note" role="status">{yieldLoading ? 'Loading pool estimates… ' : ''}Yield (24h) is an annualized pool estimate, not realized position return. Unavailable estimates sort last; retained market data may be stale.</p>}
-    {positions.length ? <div className="positions">{positions.map(p => <PositionCard key={positionKey(snapshot.wallet, p.chainId, p.version, p.id)} identity={positionIdentity(snapshot.wallet, p)} position={p} demo={snapshot.demo} stale={snapshot.chains?.some(s => s.chainId === p.chainId && (s.status === 'stale' || s.status === 'loading') && s.updatedAt !== null)} actions={<PositionActions position={p} snapshot={snapshot} onHide={onHide} onChain={chainId => onViewChange({ chainId })}/>}/>)}</div>
+    {positions.length ? <div className="positions">{positions.map(p => <PositionCard key={positionKey(snapshot.wallet, p.chainId, p.version, p.id)} identity={positionIdentity(snapshot.wallet, p)} position={p} onCollect={collect.canCollect(p) ? collect.collectSingle : undefined} demo={snapshot.demo} stale={snapshot.chains?.some(s => s.chainId === p.chainId && (s.status === 'stale' || s.status === 'loading') && s.updatedAt !== null)} actions={<PositionActions position={p} snapshot={snapshot} onHide={onHide} onChain={chainId => onViewChange({ chainId })}/>}/>)}</div>
       : <section className="empty-positions"><h2>{view.attentionOnly || view.inRangeOnly || view.version !== 'all' || view.chainId !== null ? 'No positions match the filters' : snapshot.complete ? 'No active positions found' : 'Portfolio incomplete'}</h2>{!snapshot.complete && <p>Refresh to resume discovery. Unknown amounts are not treated as zero.</p>}</section>}
   </>;
 }
 
-export function Portfolio({ snapshot, view, onViewChange, onHide, chainIds }: { snapshot: Snapshot; view?: Partial<ListOptions>; onViewChange?: (patch: Partial<ListOptions>) => void; onHide?: (p: Position) => void; chainIds?: number[] }) {
+export function Portfolio({ snapshot, view, onViewChange, onHide, chainIds, onRefresh }: { onRefresh?: () => void; snapshot: Snapshot; view?: Partial<ListOptions>; onViewChange?: (patch: Partial<ListOptions>) => void; onHide?: (p: Position) => void; chainIds?: number[] }) {
   const total = totals(snapshot, 'valueUSD'), fees = totals(snapshot, 'feesUSD');
   const now = useCalendarNow();
   const returns = returnSummary(snapshot.positions, now, !snapshot.complete);
@@ -234,7 +222,7 @@ export function Portfolio({ snapshot, view, onViewChange, onHide, chainIds }: { 
       {returns.eligible > 0 && <p className="history-note">Returns use {returns.eligible} of {snapshot.positions.length} positions{!snapshot.complete ? ' · portfolio partial/stale' : ''}.</p>}
     </section>
     <NetworkStatus snapshot={snapshot}/>
-    <PositionList snapshot={snapshot} view={current} onViewChange={patch => { setLocalView(old => ({ ...old, ...patch })); onViewChange?.(patch); }} onHide={onHide} chainIds={chainIds}/>
+    <PositionList snapshot={snapshot} view={current} onViewChange={patch => { setLocalView(old => ({ ...old, ...patch })); onViewChange?.(patch); }} onHide={onHide} chainIds={chainIds} onRefresh={onRefresh}/>
   </>;
 }
 
@@ -242,7 +230,7 @@ const walletColor = (wallet: SavedWallet) => `var(--wallet-${wallet.color % colo
 const walletLabel = (wallet: SavedWallet) => wallet.name || short(wallet.address);
 const percentage = (value: number | null, total: number | null) => value === null || total === null || total <= 0 ? '—' : value > 0 && value / total < .01 ? '<1%' : `${Math.round(value / total * 100)}%`;
 
-function AllWallets({ state, snapshots, busy, pending, onSelect, onView, onHide, chainIds }: { state: WalletState; snapshots: Record<string, Snapshot>; busy: boolean; pending: Set<string>; onSelect: (id: string) => void; onView: (id: string, patch: Partial<ListOptions>) => void; onHide: (wallet: string, p: Position) => void; chainIds: number[] }) {
+function AllWallets({ state, snapshots, busy, pending, onSelect, onView, onHide, chainIds, onRefresh }: { onRefresh?: () => void; state: WalletState; snapshots: Record<string, Snapshot>; busy: boolean; pending: Set<string>; onSelect: (id: string) => void; onView: (id: string, patch: Partial<ListOptions>) => void; onHide: (wallet: string, p: Position) => void; chainIds: number[] }) {
   const now = useCalendarNow();
   const [highlight, setHighlight] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string[]>([]);
@@ -272,7 +260,7 @@ function AllWallets({ state, snapshots, busy, pending, onSelect, onView, onHide,
         {busy && pending.has(id) && <p className="field-note" role="status">Updating… {snapshot ? 'Showing last available data.' : 'Unknown amounts are not zero.'}</p>}
         {snapshot ? <NetworkStatus snapshot={snapshot}/> : <p className="field-note">{busy && pending.has(id) ? 'Loading selected networks…' : 'Unavailable. Refresh to load this wallet.'}</p>}
         <button className="wallet-disclosure" aria-expanded={expanded.includes(id)} aria-controls={`wallet-positions-${id}`} onClick={() => setExpanded(old => old.includes(id) ? old.filter(s => s !== id) : [...old, id])}>{hasData ? `View ${count} ${snapshot.complete ? '' : 'loaded '}position${count === 1 ? '' : 's'}` : `View positions · ${busy && pending.has(id) ? 'loading' : 'unavailable'}`} <Icon name="chevron"/></button>
-        {expanded.includes(id) && <div id={`wallet-positions-${id}`}>{snapshot ? <PositionList snapshot={snapshot} view={state.lists[id] ?? { ...defaultListOptions }} onViewChange={patch => onView(id, patch)} onHide={p => onHide(id, p)} chainIds={chainIds}/> : <p className="field-note">No position data available.</p>}</div>}
+        {expanded.includes(id) && <div id={`wallet-positions-${id}`}>{snapshot ? <PositionList snapshot={snapshot} view={state.lists[id] ?? { ...defaultListOptions }} onViewChange={patch => onView(id, patch)} onHide={p => onHide(id, p)} chainIds={chainIds} onRefresh={onRefresh}/> : <p className="field-note">No position data available.</p>}</div>}
       </section>;
     })}</div>
   </>;
@@ -496,11 +484,11 @@ export default function App() {
     {selected && <details className="wallet-address"><summary>{walletLabel(selected)} · address & help</summary><code>{selected.address}</code><button className="text-button" onClick={() => void copyText(selected.address, setMessage)}>Copy full address</button><p>Monitoring this public address needs no wallet connection. Wallets and portfolios stay in this browser; RPC providers receive public address queries.</p></details>}
     {(shownState.wallets.length > 0 || busy) && (busy || statusVisible) && <section className={`refresh-status ${busy ? 'updating' : ''}`} aria-label="Refresh status" onFocus={() => setStatusFocused(true)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setStatusFocused(false); }}><span className={`refresh-state-icon ${busy ? 'refreshing' : ''}`} aria-hidden="true"><Icon name={busy ? 'refresh' : complete && !inDemo && !message && !error ? 'check' : 'info'}/></span><div className="refresh-copy"><p className="refresh-heading" role="status">{busy ? <>{historyBusy ? 'Syncing fee history' : 'Refreshing wallets'} {!historyBusy && <span>· {completed}/{config.current.networkIds.length * state.wallets.length}</span>}</> : inDemo ? 'Fictional data · not connected' : message || (complete ? 'Refresh complete' : 'Portfolio includes partial or stale data')}</p>{busy && <><p className="refresh-phase" title={progress?.phase}>{progress?.phase ?? 'Connecting to selected networks…'}</p>{!historyBusy && <progress max={config.current.networkIds.length * state.wallets.length} value={completed} aria-label="Wallet networks completed"/>}</>}</div>{busy ? <button className="text-button" disabled={running.current?.signal.aborted} onClick={() => { scheduler.pause(); setMessage('Refresh paused. Refresh resumes saved history.'); }}>{historyBusy ? 'Pause history sync' : 'Pause refresh'}</button> : <button className="icon-button dismiss-status" aria-label="Dismiss refresh status" onClick={() => { setStatusVisible(false); document.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]')?.focus({ preventScroll: true }); }}>×</button>}</section>}
     <main id="portfolio" tabIndex={-1} aria-label="Portfolio overview" aria-busy={busy && !historyBusy}>
-      {!shownState.wallets.length ? <section className="setup-card"><h1>Settings</h1>{connection}</section> : all ? <AllWallets state={shownState} snapshots={shownSnapshots} busy={busy} pending={pending} onSelect={select} onView={changeView} onHide={hide} chainIds={config.current.networkIds}/> : snapshot ? <Portfolio key={snapshot.wallet} snapshot={snapshot} view={shownState.lists[shownState.selected]} onViewChange={patch => changeView(shownState.selected, patch)} onHide={p => hide(shownState.selected, p)} chainIds={config.current.networkIds}/> : <section className="empty-positions"><h1>{busy ? 'Loading portfolio' : 'No portfolio data available'}</h1><p>{busy ? 'Reading selected networks. Unknown balances are not zero.' : 'Refresh to load this wallet.'}</p></section>}
+      {!shownState.wallets.length ? <section className="setup-card"><h1>Settings</h1>{connection}</section> : all ? <AllWallets state={shownState} snapshots={shownSnapshots} busy={busy} pending={pending} onSelect={select} onView={changeView} onHide={hide} chainIds={config.current.networkIds} onRefresh={() => scheduler.refresh()}/> : snapshot ? <Portfolio key={snapshot.wallet} snapshot={snapshot} view={shownState.lists[shownState.selected]} onViewChange={patch => changeView(shownState.selected, patch)} onHide={p => hide(shownState.selected, p)} chainIds={config.current.networkIds} onRefresh={() => scheduler.refresh()}/> : <section className="empty-positions"><h1>{busy ? 'Loading portfolio' : 'No portfolio data available'}</h1><p>{busy ? 'Reading selected networks. Unknown balances are not zero.' : 'Refresh to load this wallet.'}</p></section>}
       {shownState.wallets.length > 0 && <>{error && <p className="form-error" role="alert">{error}</p>}{storageNotice && <p className="field-note" role="status">{storageNotice}</p>}{message && <p className="field-note" role="status">{message}</p>}</>}
     </main>
     <p className="monitor-notice" role="status">{inDemo ? 'Demo is offline. Automatic refresh and notifications are inactive.' : monitorNotice}</p>
-    <footer className="app-footer"><button className="text-button" onClick={() => { setCopyNotice(''); setLogsOpen(true); }}>Logs</button><span className={!complete ? 'stale' : ''}><i aria-hidden="true"/>{busy && !historyBusy ? 'Updating…' : inDemo ? 'Fictional data · not connected' : (all ? lastUpdate : snapshot?.updatedAt ?? 0) > 0 ? `Last available update ${new Date(all ? lastUpdate : snapshot!.updatedAt).toLocaleString()}${!complete ? ' · incomplete' : ''}` : 'No portfolio data available'}</span><a href="https://github.com/poolser-app/web" target="_blank" rel="noopener noreferrer">Source ↗</a></footer><p className="prototype-note">Read-only prototype<span>Independent of Uniswap Labs and the Uniswap Protocol.</span></p>
+    <footer className="app-footer"><button className="text-button" onClick={() => { setCopyNotice(''); setLogsOpen(true); }}>Logs</button><span className={!complete ? 'stale' : ''}><i aria-hidden="true"/>{busy && !historyBusy ? 'Updating…' : inDemo ? 'Fictional data · not connected' : (all ? lastUpdate : snapshot?.updatedAt ?? 0) > 0 ? `Last available update ${new Date(all ? lastUpdate : snapshot!.updatedAt).toLocaleString()}${!complete ? ' · incomplete' : ''}` : 'No portfolio data available'}</span><a href="https://github.com/poolser-app/web" target="_blank" rel="noopener noreferrer">Source ↗</a></footer><p className="prototype-note">Browser prototype<span>Independent of Uniswap Labs and the Uniswap Protocol.</span></p>
     {logsOpen && <Modal title="Logs" className="logs-dialog" onClose={() => setLogsOpen(false)}><p className="field-note">Last {logs.length} of at most 100 session events. Fixed refresh/lifecycle messages only; no keys, URLs, wallet configuration or portfolio data. Reload clears logs.</p><div className="settings-actions"><button className="secondary-button" disabled={!logs.length} onClick={() => void copyText(diagnosticText(logs), setCopyNotice)}>Copy logs</button><button className="text-button" disabled={!logs.length} onClick={() => { setLogs([]); setCopyNotice('Logs cleared.'); }}>Clear logs</button></div>{copyNotice && <p role="status">{copyNotice}</p>}<ol className="diagnostic-log">{[...logs].reverse().map((entry, i) => <li key={`${entry.time}-${i}`}><time dateTime={new Date(entry.time).toISOString()}>{new Date(entry.time).toLocaleTimeString()}</time><span>{diagnosticMessages[entry.code]}</span></li>)}</ol>{!logs.length && <p>No logs yet.</p>}</Modal>}
     {settingsOpen && <Modal title="Settings" className="settings-dialog" onClose={closeSettings}>{connection}</Modal>}
   </div>;

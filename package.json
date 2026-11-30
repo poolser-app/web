@@ -14,7 +14,8 @@
     "test:live": "node scripts/live-check.ts",
     "check:brand": "node scripts/check-brand.ts",
     "test:networks": "node scripts/network-check.ts",
-    "test:history:live": "node scripts/history-live.ts"
+    "test:history:live": "node scripts/history-live.ts",
+    "test:collect:browser": "node scripts/collect-browser-check.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -25,6 +26,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "playwright": "1.65.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
   }

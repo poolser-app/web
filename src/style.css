@@ -408,11 +408,10 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .collect-dialog code, .collect-dialog a, .collect-dialog strong, .collect-dialog p, .collect-dialog dd { overflow-wrap:anywhere; white-space:normal; user-select:text; }
 .collect-dialog fieldset { min-width:0; margin:16px 0; border:1px solid var(--cardLine); border-radius:12px; }
 .collect-position { display:flex; align-items:flex-start; gap:10px; padding:8px 0; overflow-wrap:anywhere; }
-.collect-review, .collect-results { border-top:1px solid var(--cardLine); margin-top:16px; padding-top:16px; }
 .collect-item { margin:16px 0; }
 .collect-dialog .settings-actions { flex-wrap:wrap; }
 .collect-dialog .settings-actions > button { flex:1 1 150px; min-height:44px; }
-.collect-dialog .collect-results ul { padding-left:20px; }
+.collect-dialog .collect-results ul { list-style:none; padding:0; }
 @media(max-width:480px) { .collect-button { min-height:44px; } }
 
 .collect-mobile { display:none; }
@@ -422,7 +421,6 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .collect-dialog input[type=checkbox] { min-width:18px; min-height:18px; accent-color:var(--fees); }
 .collect-dialog dl { font-size:1rem; }
 .collect-dialog code { font-size:.875rem; }
-.collect-dialog h4 { font:600 1rem "Avenir Next", Avenir, system-ui, sans-serif; margin:12px 0; }
 .collect-dialog .dialog-header { align-items:flex-start; }
 .collect-dialog .dialog-header h2 { overflow-wrap:anywhere; min-width:0; }
 .collect-dialog .collect-results a { display:block; }
@@ -437,4 +435,16 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .collect-connection code { margin:8px 0; }
 .collect-connection span, .collect-connection p { font-size:.875rem; }
 .collect-connection p { margin-top:8px; color:var(--secondaryText); }
-.collect-connection > button { flex:0 1 auto; font-size:.875rem; white-space:normal; }
+.collect-network { font-weight:600; margin:12px 0; }
+.collect-item h3, .collect-results h3 { font:600 1rem "Avenir Next", Avenir, system-ui, sans-serif; margin:8px 0; }
+.collect-technical, .collect-recovery { margin-top:16px; }
+.collect-technical summary, .collect-recovery summary, .collect-results details summary { min-height:44px; display:list-item; padding:12px 0; }
+.collect-results li { margin:20px 0; }
+.collect-results > button { margin-top:16px; width:100%; white-space:normal; }
+.collect-message { margin:16px 0; line-height:1.5; }
+
+.collect-results a { font: .875rem ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+.collect-results li + li { border-top:1px solid var(--cardLine); padding-top:16px; }
+
+.collect-dialog .dialog-header button, .collect-position { min-height:44px; }

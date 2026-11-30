@@ -136,3 +136,21 @@ test('in-flight review invalidation is checked after asynchronous wallet reads',
   f.provider.request = async args => { const result = await original(args); if (args.method === 'eth_chainId') current = false; return result; };
   await assert.rejects(sendCollect(f.provider, f.review, () => 'context', () => { if (!current) throw new Error('invalidated'); }, () => {})); assert.equal(f.sends(), 0);
 });
+
+test('review omits zero token terms and preserves exact positive dust', async () => {
+  const f = await prepared();
+  const item = f.review.positions.find(item => item.position.version === 3)!;
+  assert.equal(feeTerms({ ...item, raw: [1000000n, 0n] }), '1 USDC');
+  assert.equal(feeTerms({ ...item, raw: [0n, 1n] }), '0.000000000000000001 WETH');
+});
+
+test('closing a status check while the chain read is pending prevents the receipt request', async () => {
+  const f = await prepared(), results: Submission[] = [];
+  await sendCollect(f.provider, f.review, () => 'context', () => {}, s => results.push(s));
+  const original = f.provider.request;
+  let active = true;
+  f.provider.request = async args => { const result = await original(args); if (args.method === 'eth_chainId') active = false; return result; };
+  const before = f.calls.filter(c => c.method === 'eth_getTransactionReceipt').length;
+  await assert.rejects(reconcile(f.provider, results[0], () => { if (!active) throw new Error('closed'); }), /closed/);
+  assert.equal(f.calls.filter(c => c.method === 'eth_getTransactionReceipt').length, before);
+});

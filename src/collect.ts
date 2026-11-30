@@ -52,6 +52,7 @@ export function safeWalletError(error: unknown): string {
   return error instanceof CollectError ? error.message : 'Wallet or simulation could not complete the request. Review again; check any pending submission before retrying.';
 }
 export class CollectError extends Error {}
+export class BatchUnsupportedError extends CollectError {}
 export async function walletContext(provider: WalletProvider, account: Address, chainId: number, assertCurrent: () => void = () => {}) {
   assertCurrent();
   const accounts = await provider.request({ method: 'eth_accounts' });
@@ -150,7 +151,7 @@ export async function sendCollect(provider: WalletProvider, review: Review, cont
     await checkPositions(review.transactions.flatMap(tx => tx.ids));
     let result: unknown;
     try { result = await provider.request({ method: 'wallet_sendCalls', params: [{ version: '2.0.0', from: review.account, chainId: toHex(review.chainId), atomicRequired: true, calls: review.transactions.map(({ to, data, value }) => ({ to, data, value })) }] }); }
-    catch (error) { if ([-32601, 4200, 5700, 5760].includes((error as { code: number })?.code)) throw new CollectError('Wallet batching is unavailable. Choose separate transactions and simulate again.'); if ((error as { code?: number })?.code !== 4001) onSubmission({ chainId: review.chainId, ids: review.transactions.flatMap(t => t.ids), version: 'v3 + v4', status: 'unknown', message: 'Wallet submission outcome is unknown. Check the wallet before retrying.' }); throw error; }
+    catch (error) { if ([-32601, 4200, 5700, 5760].includes((error as { code: number })?.code)) throw new BatchUnsupportedError('Your wallet cannot send both versions together. Review separate transactions to continue.'); if ((error as { code?: number })?.code !== 4001) onSubmission({ chainId: review.chainId, ids: review.transactions.flatMap(t => t.ids), version: 'v3 + v4', status: 'unknown', message: 'Wallet submission outcome is unknown. Check the wallet before retrying.' }); throw error; }
     const id = (result as { id?: unknown })?.id;
     if (typeof id !== 'string' || !/^0x[0-9a-f]+$/i.test(id)) { onSubmission({ chainId: review.chainId, ids: review.transactions.flatMap(t => t.ids), version: 'v3 + v4', status: 'unknown', message: 'Wallet returned no usable batch ID. Check the wallet before retrying.' }); return; }
     onSubmission({ chainId: review.chainId, ids: review.transactions.flatMap(t => t.ids), version: 'v3 + v4', batchId: id, status: 'sent' });
@@ -170,22 +171,27 @@ export async function sendCollect(provider: WalletProvider, review: Review, cont
     }
   }
 }
-export async function reconcile(provider: WalletProvider, item: Submission): Promise<Submission> {
+export async function reconcile(provider: WalletProvider, item: Submission, assertCurrent: () => void = () => {}): Promise<Submission> {
   if (item.status !== 'sent') return item;
-  if (BigInt(await provider.request({ method: 'eth_chainId' }) as string) !== BigInt(item.chainId)) throw new CollectError('Switch the wallet to the submission network to check confirmation.');
+  assertCurrent();
+  const chain = await provider.request({ method: 'eth_chainId' });
+  assertCurrent();
+  if (BigInt(chain as string) !== BigInt(item.chainId)) throw new CollectError('Switch the wallet to the submission network to check confirmation.');
   if (item.hash) {
     const receipt = await provider.request({ method: 'eth_getTransactionReceipt', params: [item.hash] }) as { status?: string; transactionHash?: string } | null;
+    assertCurrent();
     if (!receipt) return item;
     if (receipt.transactionHash?.toLowerCase() !== item.hash.toLowerCase() || !['0x0', '0x1'].includes(receipt.status ?? '')) throw new CollectError('Receipt unavailable or invalid. Check the wallet.');
     return { ...item, status: receipt.status === '0x1' ? 'confirmed' : 'failed' };
   }
   const status = await provider.request({ method: 'wallet_getCallsStatus', params: [item.batchId] }) as { status: number; chainId: string; receipts?: { status: string; transactionHash: Hex }[] };
+  assertCurrent();
   if (BigInt(status.chainId) !== BigInt(item.chainId)) throw new CollectError('Wallet returned the wrong receipt network.');
   if (status.status >= 200 && status.status < 300 && status.receipts?.length && status.receipts.every(r => r.status === '0x1')) return { ...item, status: 'confirmed', hashes: status.receipts.map(r => r.transactionHash).filter(h => /^0x[0-9a-f]{64}$/i.test(h)) };
   if (status.status >= 400) return { ...item, status: 'failed', hashes: status.receipts?.map(r => r.transactionHash).filter(h => /^0x[0-9a-f]{64}$/i.test(h)), message: status.status >= 600 ? 'Batch partially failed. Refresh and review remaining fees before retrying.' : 'Batch failed. Refresh before retrying.' };
   return item;
 }
-export function feeTerms(item: ReviewedPosition): string { return item.raw.map((n, i) => { const token = i ? item.position.token1 : item.position.token0; return `${formatUnits(n, token.decimals!)} ${token.symbol}`; }).join(' + '); }
+export function feeTerms(item: ReviewedPosition): string { return item.raw.flatMap((n, i) => { const token = i ? item.position.token1 : item.position.token0; return n === 0n ? [] : [`${formatUnits(n, token.decimals!)} ${token.symbol}`]; }).join(' + '); }
 export function explorerTx(chainId: number, hash: string): string | null {
   const hosts: Record<number, string> = { 1: 'etherscan.io', 8453: 'basescan.org', 42161: 'arbiscan.io', 10: 'optimistic.etherscan.io', 137: 'polygonscan.com', 56: 'bscscan.com', 43114: 'snowtrace.io', 130: 'uniscan.xyz', 42220: 'celoscan.io', 324: 'explorer.zksync.io' };
   return hosts[chainId] && /^0x[0-9a-f]{64}$/i.test(hash) ? `https://${hosts[chainId]}/tx/${hash}` : null;

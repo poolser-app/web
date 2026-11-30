@@ -111,3 +111,30 @@ test('oversized streamed RPC/log bodies are cancelled before buffering the respo
   await assert.rejects(rpc.request('eth_getLogs'), error => error instanceof RpcError && error.kind === 'range');
   assert.equal(cancelled, true);
 });
+
+test('parallel workers reserve one credit clock and concurrency cap; cancellation and reconfiguration never reset allowance', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  const budget = new RequestBudget(400, 3), starts: number[] = [], releases: (() => void)[] = [];
+  const work = () => budget.run(80, new AbortController().signal, async () => { starts.push(Date.now()); await new Promise<void>(r => releases.push(r)); });
+  const settle = async (ms = 0) => { t.mock.timers.tick(ms); for (let i = 0; i < 20; i++) { await Promise.resolve(); t.mock.timers.tick(0); } };
+  const jobs = [work(), work(), work(), work()];
+  await settle(); assert.deepEqual(starts, [0]);
+  await settle(200); assert.deepEqual(starts, [0, 200]);
+  await settle(200); assert.deepEqual(starts, [0, 200, 400]);
+  await settle(1000); assert.equal(starts.length, 3, 'cap applies even when credits are available');
+  releases[0](); await settle(); assert.equal(starts.length, 4);
+  releases.slice(1).forEach(r => r()); await settle(); await Promise.all(jobs);
+  budget.configure(400, 8);
+  const fifth = work(); await settle(); assert.equal(starts.length, 4);
+  await settle(200); assert.equal(starts.length, 5); releases[4](); await fifth;
+});
+
+test('RPC diagnostics expose fixed categories only, without provider text, key or request data', async () => {
+  const categories: string[] = [];
+  const rpc = new Rpc('https://fictional.invalid/private-credential', new AbortController().signal, {
+    onError: kind => categories.push(kind),
+    fetcher: async () => Response.json({ error: { code: -32000, message: 'access denied private-credential wallet=0x1234' } }),
+  });
+  await assert.rejects(rpc.request('eth_blockNumber'));
+  assert.deepEqual(categories, ['access']);
+});

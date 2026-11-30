@@ -51,22 +51,29 @@ export class RequestBudget {
   private nextAt = 0;
   private queue: Promise<void> = Promise.resolve();
   private creditsPerSecond: number;
-  constructor(creditsPerSecond = 400) { this.creditsPerSecond = creditsPerSecond; }
+  private concurrency: number;
+  private active = new Set<Promise<void>>();
+  constructor(creditsPerSecond = 400, concurrency = 1) { this.creditsPerSecond = creditsPerSecond; this.concurrency = concurrency; }
+  configure(creditsPerSecond: number, concurrency: number) { this.creditsPerSecond = creditsPerSecond; this.concurrency = concurrency; }
   async run<T>(credits: number, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
     let release!: () => void;
     const previous = this.queue;
     const finished = new Promise<void>(resolve => { release = resolve; });
     // A cancelled waiter must not release later work past the active request.
     this.queue = previous.then(() => finished);
+    let done: (() => void) | undefined, active: Promise<void> | undefined;
     try {
       await waitForTurn(previous, signal);
+      while (this.active.size >= this.concurrency) await waitForTurn(Promise.race(this.active), signal);
       await delay(Math.max(0, this.nextAt - Date.now()), signal);
       this.nextAt = Date.now() + credits / this.creditsPerSecond * 1000;
       aborted(signal);
+      active = new Promise<void>(resolve => { done = resolve; }); this.active.add(active);
+      release();
       const result = await work();
       aborted(signal);
       return result;
-    } finally { release(); }
+    } finally { if (active) this.active.delete(active); done?.(); release(); }
   }
 }
 
@@ -77,9 +84,10 @@ export class Rpc {
   private queue: Promise<void> = Promise.resolve();
   private id = 0;
   private budget: RequestBudget;
+  private onError?: (kind: RpcError['kind']) => void;
 
-  constructor(endpoint: string, signal: AbortSignal, options: { fetcher?: typeof fetch; creditsPerSecond?: number; budget?: RequestBudget } = {}) {
-    this.endpoint = endpoint;
+  constructor(endpoint: string, signal: AbortSignal, options: { fetcher?: typeof fetch; creditsPerSecond?: number; budget?: RequestBudget; onError?: (kind: RpcError['kind']) => void } = {}) {
+    this.endpoint = endpoint; this.onError = options.onError;
     this.signal = signal;
     this.fetcher = options.fetcher ?? globalThis.fetch.bind(globalThis);
     this.budget = options.budget ?? new RequestBudget(options.creditsPerSecond);
@@ -97,6 +105,7 @@ export class Rpc {
         try { return await this.budget.run(method === 'eth_getLogs' ? 255 : 80, this.signal, () => this.send<T>(method, params)); }
         catch (error) {
           aborted(this.signal);
+          if (error instanceof RpcError) this.onError?.(error.kind);
           if (!(error instanceof RpcError) || error.kind !== 'transient' || attempt >= 3) throw error;
           await delay(800 * 2 ** attempt, this.signal);
         }
@@ -153,7 +162,9 @@ export class Reader {
   rpc: Rpc;
   block: bigint;
   chain: Network;
-  constructor(rpc: Rpc, block: bigint, network: Network = chain) { this.rpc = rpc; this.block = block; this.chain = network; }
+  logChunkSize: number;
+  bootstrapChunks: number;
+  constructor(rpc: Rpc, block: bigint, network: Network = chain, limits: { logChunkSize?: number; bootstrapChunks?: number } = {}) { this.rpc = rpc; this.block = block; this.chain = network; this.logChunkSize = limits.logChunkSize ?? 10000; this.bootstrapChunks = limits.bootstrapChunks ?? 120; }
 
   async one<T>(c: Call, from?: Address): Promise<T> {
     const data = await this.rpc.request<Hex>('eth_call', [{ to: c.to, data: encoded(c), ...(from ? { from } : {}) }, toHex(this.block)]);

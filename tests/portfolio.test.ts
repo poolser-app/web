@@ -48,12 +48,12 @@ test('cancelled discovery retains completed windows and resumes with reorg overl
   const reader = new Reader(new Rpc('https://rpc.invalid', controller.signal, { fetcher: f.fetcher, creditsPerSecond: Infinity }), f.head);
   await assert.rejects(discoverV4(reader, wallet, 1n, storage, () => {}), { name: 'AbortError' });
   const checkpoint = readScan(storage, wallet).cache;
-  assert.equal(BigInt(checkpoint.nextBlock), chain.v4Deployment + 20000n);
+  assert.equal(BigInt(checkpoint.nextBlock), chain.v4Deployment + 10000n);
   assert.deepEqual(checkpoint.candidates, ['1']);
   const seen: bigint[] = [];
   const next = fixture({ head: f.head, logHook: from => seen.push(from) });
   const resumed = await discoverV4(new Reader(new Rpc('https://rpc.invalid', new AbortController().signal, { fetcher: next.fetcher, creditsPerSecond: Infinity }), f.head), wallet, 1n, storage, () => {});
-  assert.equal(seen[0], chain.v4Deployment + 20000n - 24n);
+  assert.equal(seen[0], chain.v4Deployment + 10000n - 24n);
   assert.deepEqual(resumed.ids, ['1']); assert.equal(resumed.complete, true);
   assert.equal(readScan(storage, wallet).cache.nextBlock, (f.head + 1n).toString());
 });
@@ -101,7 +101,7 @@ test('a refresh bounds log work and returns known owned IDs without presenting a
   const result = await discoverV4(new Reader(new Rpc('https://rpc.invalid', new AbortController().signal, { fetcher: f.fetcher, creditsPerSecond: Infinity }), f.head), wallet, 2n, storage, () => {});
   assert.equal(f.calls.filter(c => c.method === 'eth_getLogs').length, 120);
   assert.equal(result.complete, false); assert.deepEqual(result.ids, ['1']);
-  assert.equal(readScan(storage, wallet).cache.nextBlock, (chain.v4Deployment + 2400000n).toString());
+  assert.equal(readScan(storage, wallet).cache.nextBlock, (chain.v4Deployment + 1200000n).toString());
   assert.ok(result.warnings.some(w => w.includes('120 log windows')));
 });
 

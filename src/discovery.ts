@@ -62,10 +62,10 @@ export async function discoverV4(reader: Reader, wallet: Address, balance: bigin
   if (scanStart(originalNext, head, deployment) === null) {
     return { ids: [] as string[], complete: false, warnings: ['The RPC node is behind saved scan progress. Try again when the node has caught up.'] };
   }
-  let chunkSize = cache.chunkSize;
+  let chunkSize = Math.min(cache.chunkSize, reader.logChunkSize);
   let windows = 0;
-  // shortcut: scan at most 120 windows per refresh; resume from checkpoints on restricted providers.
-  while (from <= head && windows < 120) {
+  // Completed contiguous windows are checkpointed before the next bounded pass.
+  while (from <= head && windows < reader.bootstrapChunks) {
     aborted(reader.rpc.signal);
     const to = from + BigInt(chunkSize) - 1n < head ? from + BigInt(chunkSize) - 1n : head;
     progress({ phase: 'Discovering v4 positions', scanned: from, head, candidates: candidates.size });
@@ -94,7 +94,7 @@ export async function discoverV4(reader: Reader, wallet: Address, balance: bigin
     persist();
     progress({ phase: 'Discovering v4 positions', scanned: to, head, candidates: candidates.size });
     // At a fixed block, matching the live NFT balance proves that all currently owned IDs are known.
-    if (candidates.size && (windows % 8 === 0 || from > head || windows === 120)) {
+    if (candidates.size && (windows % 8 === 0 || from > head || windows === reader.bootstrapChunks)) {
       const checked = await checkOwners(reader, [...candidates], wallet);
       if (checked.failed === 0 && BigInt(checked.owned.length) === balance) {
         from = head + 1n; persist();
@@ -105,7 +105,7 @@ export async function discoverV4(reader: Reader, wallet: Address, balance: bigin
   const checked = await checkOwners(reader, [...candidates], wallet);
   if (checked.failed) warnings.add('Some v4 ownership checks failed. They will be retried on refresh.');
   const complete = checked.failed === 0 && BigInt(checked.owned.length) === balance;
-  if (from <= head && !complete) warnings.add('v4 discovery paused after 120 log windows. Refresh to continue from the saved block; totals include only positions found so far.');
+  if (from <= head && !complete) warnings.add(`v4 discovery paused after ${reader.bootstrapChunks} log windows. Refresh to continue from the saved block; totals include only positions found so far.`);
   if (!complete) warnings.add('v4 ownership does not yet match the on-chain balance. Refresh to retry; totals are incomplete.');
   return { ids: checked.owned, warnings: [...warnings], complete };
 }

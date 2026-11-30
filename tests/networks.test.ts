@@ -106,11 +106,11 @@ test('discovery caches and cancellation/resume isolate wallets, chains, versions
     const chain = networkById(id), controller = new AbortController(); let windows = 0;
     const f = fixture({ chain, head: chain.v4Deployment! + 60000n, logHook: () => { if (++windows === 2) { controller.abort(); throw controller.signal.reason; } } });
     await assert.rejects(discoverV4(new Reader(new Rpc(endpoint(id), controller.signal, { fetcher: f.fetcher, creditsPerSecond: Infinity }), f.head, chain), wallet, 1n, storage, () => {}), { name: 'AbortError' });
-    assert.equal(BigInt(readScan(storage, wallet, chain).cache.nextBlock), chain.v4Deployment! + 20000n);
+    assert.equal(BigInt(readScan(storage, wallet, chain).cache.nextBlock), chain.v4Deployment! + 10000n);
     const seen: bigint[] = [];
     const resumed = fixture({ chain, head: f.head, logHook: from => seen.push(from) });
     assert.equal((await discoverV4(new Reader(new Rpc(endpoint(id), signal(), { fetcher: resumed.fetcher, creditsPerSecond: Infinity }), f.head, chain), wallet, 1n, storage, () => {})).complete, true);
-    assert.equal(seen[0], chain.v4Deployment! + 20000n - 24n);
+    assert.equal(seen[0], chain.v4Deployment! + 10000n - 24n);
   }
   assert.equal(storage.entries.size, 2);
   assert.equal(storage.getItem(scanKey(zeroAddress, networkById(1))), null);
@@ -191,7 +191,7 @@ test('pausing an aggregate read retains chain snapshots and never advances anoth
   const result = await loadNetworks({ ...options(), signal: controller.signal, storage, networkIds: [8453], publicRPC: true, key: '', fetcher: f.fetcher });
   assert.equal(result.complete, false); assert.equal(result.chains![0].status, 'stale');
   assert.ok(result.positions.some(p => p.version === 3));
-  assert.equal(BigInt(readScan(storage, wallet, chain).cache.nextBlock), chain.v4Deployment! + 20000n);
+  assert.equal(BigInt(readScan(storage, wallet, chain).cache.nextBlock), chain.v4Deployment! + 10000n);
   assert.equal(storage.getItem(scanKey(wallet, networkById(1))), null);
 });
 

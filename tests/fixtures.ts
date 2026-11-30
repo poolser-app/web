@@ -19,7 +19,7 @@ export function memoryStorage(): StorageLike & { entries: Map<string, string> } 
   return { entries, getItem: key => entries.get(key) ?? null, setItem: (key, value) => { entries.set(key, value); }, removeItem: key => { entries.delete(key); } };
 }
 
-export function fixture(options: { chain?: Network; historyMint?: bigint; historyLogsFailure?: boolean; balanceFailsFor?: 3 | 4; maximumBatch?: number; empty?: boolean; nativeV3?: boolean; collectFails?: boolean; decimalsFail?: boolean; ownerFails?: boolean; maximumLogRange?: bigint; head?: bigint; owners?: Record<string, Address>; logHook?: (from: bigint, to: bigint) => void } = {}) {
+export function fixture(options: { chain?: Network; v3Tick?: number; v4Tick?: number; historyMint?: bigint; historyLogsFailure?: boolean; balanceFailsFor?: 3 | 4; maximumBatch?: number; empty?: boolean; nativeV3?: boolean; collectFails?: boolean; decimalsFail?: boolean; ownerFails?: boolean; maximumLogRange?: bigint; head?: bigint; owners?: Record<string, Address>; logHook?: (from: bigint, to: bigint) => void } = {}) {
   const network = options.chain ?? chain;
   const owners = options.owners ?? { '1': wallet };
   const calls: { method: string; params: unknown[] }[] = [];
@@ -41,7 +41,7 @@ export function fixture(options: { chain?: Network; historyMint?: bigint; histor
       case 'positions': if (options.historyMint !== undefined && block < options.historyMint) throw new Error('revert'); result = [0n, zeroAddress, options.nativeV3 ? zeroAddress : usdc, weth, 500, 190000, 210000, 10n ** 16n, 0n, 0n, 0n, 0n]; break;
       case 'collect': if (options.collectFails || from?.toLowerCase() !== owners[String((args[0] as { tokenId: bigint }).tokenId)]?.toLowerCase()) throw new Error('revert'); result = options.historyMint === undefined ? [0n, 0n] : [(block - options.historyMint) * 10000n, 0n]; break;
       case 'getPool': result = pool; break;
-      case 'slot0': result = [sqrtAt(200000), 200000, 0, 0, 0, 0, true]; break;
+      case 'slot0': result = [sqrtAt(options.v3Tick ?? 200000), options.v3Tick ?? 200000, 0, 0, 0, 0, true]; break;
       case 'feeGrowthGlobal0X128': result = options.historyMint === undefined || block < options.historyMint ? 0n : (block - options.historyMint) * Q128 / 10n ** 12n; break;
       case 'feeGrowthGlobal1X128': result = 0n; break;
       case 'ticks': result = [10n ** 16n, 0n, 0n, 0n, 0n, 0n, 0, true]; break;
@@ -49,7 +49,7 @@ export function fixture(options: { chain?: Network; historyMint?: bigint; histor
       case 'decimals': if (options.decimalsFail) return '0x'; result = to.toLowerCase() === usdc ? 6 : 18; break;
       case 'getPoolAndPositionInfo': result = [{ currency0: zeroAddress, currency1: usdc, fee: 500, tickSpacing: 10, hooks: zeroAddress }, packed(-210000, -190000)]; break;
       case 'getPositionLiquidity': result = 10n ** 12n; break;
-      case 'getSlot0': result = [sqrtAt(-200000), -200000, 0, 500]; break;
+      case 'getSlot0': result = [sqrtAt(options.v4Tick ?? -200000), options.v4Tick ?? -200000, 0, 500]; break;
       case 'getPositionInfo': result = [10n ** 12n, 1n << 200n, 1n << 200n]; break;
       case 'getTickInfo': result = [10n ** 12n, 0n, 0n, 0n]; break;
       case 'getFeeGrowthGlobals': result = [(1n << 200n) + Q128 / 10n ** 10n, (1n << 200n) + Q128 / 10n ** 8n]; break;

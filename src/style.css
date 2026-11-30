@@ -429,3 +429,12 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 .collect-dialog .settings-actions > button { font-size:.875rem; white-space:normal; }
 .collect-dialog .dialog-header h2 { font-size:1.125rem; }
+
+.collect-connection { display:flex; flex-wrap:wrap; align-items:flex-start; gap:12px; padding:16px; margin:16px 0; background:var(--popover); border:1px solid var(--cardLine); border-radius:12px; }
+.collect-connection > div { flex:1 1 260px; min-width:0; }
+.collect-connection strong, .collect-connection code, .collect-connection span { display:block; }
+.collect-connection.connected strong { color:var(--fees); }
+.collect-connection code { margin:8px 0; }
+.collect-connection span, .collect-connection p { font-size:.875rem; }
+.collect-connection p { margin-top:8px; color:var(--secondaryText); }
+.collect-connection > button { flex:0 1 auto; font-size:.875rem; white-space:normal; }

@@ -14,7 +14,7 @@ Poolser is a precise financial instrument with a curious, quietly playful person
 | Surface | White `#FFFFFF` | Petrol `#18343C` |
 | Primary ink | Petrol `#153D47` | Ice `#EAF4F2` |
 | Secondary ink | Slate `#536D76` | Mist `#A4BEC3` |
-| Fees and active ranges | Jade `#187C67` | Jade `#68D4B5` |
+| Fees and active ranges | Jade `#187A66` | Jade `#68D4B5` |
 | Brand wave | Jade `#278D78` → blue `#3979B7` | Jade `#42B69C` → blue `#629FE0` |
 | Attention / out of range | Muted rose red `#A64F53` | Soft coral `#EDA6A6` |
 | Near range edge / stale data | Dusty rose `#8D6062` | Pale rose `#DBB2B2` |

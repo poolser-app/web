@@ -15,7 +15,8 @@
     "check:brand": "node scripts/check-brand.ts",
     "test:networks": "node scripts/network-check.ts",
     "test:history:live": "node scripts/history-live.ts",
-    "test:collect:browser": "node scripts/collect-browser-check.mjs"
+    "test:collect:browser": "node scripts/collect-browser-check.mjs",
+    "test:acceptance:browser": "node scripts/acceptance-browser.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

@@ -6,7 +6,7 @@
     "hairline": "#EAF1EF",
     "primaryText": "#153D47",
     "secondaryText": "#536D76",
-    "fees": "#187C67",
+    "fees": "#187A66",
     "bar": "#80C5B5",
     "barToday": "#3979B7",
     "onBarToday": "#FFFFFF",
@@ -30,7 +30,7 @@
       "#3F7E7A"
     ],
     "inRange": {
-      "tint": "#187C67",
+      "tint": "#187A66",
       "background": "#E5F3ED",
       "bandFill": "#B8E1D4",
       "bandEdge": "#278D78"

@@ -1,6 +1,6 @@
 # Native-to-web acceptance matrix (#6)
 
-Release acceptance for the browser app against the native baseline [7c1e0ab](https://github.com/poolser-app/native/tree/7c1e0ab22bc952626d7dd18de14645c07ecacad6) and its sanitized captures. Reviewed on 2026-12-11 at the head of `codex/web-prototype` (`9ecdfd1`) plus the fixes in this change. Status values:
+Release acceptance for the browser app against the native baseline [7c1e0ab](https://github.com/poolser-app/native/tree/7c1e0ab22bc952626d7dd18de14645c07ecacad6) and its sanitized captures. Reviewed on 2026-12-11 at the head of `codex/web-prototype` (`9ecdfd1`) plus the fixes in this change, with brand revision `7895da6`. Status values:
 
 - **Accepted**: every criterion of the issue has deterministic and browser evidence and its implementation is merged into the prototype.
 - **Accepted with gaps**: the implementation meets the issue's criteria; the listed items need checks this environment cannot perform, or a decision outside this repository.
@@ -12,7 +12,7 @@ Evidence links point to [validation](VALIDATION.md), the deterministic tests in 
 
 | Issue | Scope | Implementation | Evidence | Status |
 | --- | --- | --- | --- | --- |
-| [#8](https://github.com/poolser-app/web/issues/8) | Token/network artwork, fee and amount labels, range presentation | PR #12 | `icons`, `presentation` and `math` tests; [validation](VALIDATION.md#first-native-parity-task-8); sweep `presentation`, `demo` | Accepted with gaps: in-range status contrast (below) |
+| [#8](https://github.com/poolser-app/web/issues/8) | Token/network artwork, fee and amount labels, range presentation | PR #12 | `icons`, `presentation` and `math` tests; [validation](VALIDATION.md#first-native-parity-task-8); sweep `presentation`, `demo` | Accepted |
 | [#2](https://github.com/poolser-app/web/issues/2) | 12 monitored networks, per-chain state, shared request budget | PR #14 | `networks`, `rpc`, `portfolio`, `storage` tests; [validation](VALIDATION.md#supported-networks-2) with the 12/12 public matrix; sweep `refresh`, `refresh-unavailable` | Accepted |
 | [#9](https://github.com/poolser-app/web/issues/9) | Pool references, 24h market data, Details | PR #15 | `pool-stats` tests; [validation](VALIDATION.md#pool-statistics-and-position-details-9); sweep `details` | Accepted |
 | [#3](https://github.com/poolser-app/web/issues/3) | Saved wallets, All Wallets, filters, sorts, hide/restore | PR #16 | `wallets`, `storage` tests; [validation](VALIDATION.md#saved-wallets-and-position-controls-3); sweep `wallets`, `demo`, `operations-storage-*` | Accepted with gaps: screen reader |
@@ -30,20 +30,22 @@ Evidence links point to [validation](VALIDATION.md), the deterministic tests in 
 | All Wallets card said "2 needs attention" and had no marker | `AllWalletsOverview.walletStatus`: "1 needs attention", "2 need attention", filled circle | Plural form and a decorative dot, hidden from assistive technology |
 | The Needs attention chip showed "Needs attention 0" and could not be turned off by clicking it again | `GraphitePopover.chips`: shown only when a position needs attention or the filter is on; tapping toggles | Same visibility rule and toggle |
 | The fee chart's period disclosure ("7D fees · …") was 13 px tall | n/a (browser disclosure) | 24 px line height, keeping the disclosure marker |
+| In Safari the wallet, Version and Display chain menus took clicks only in an 18 to 20 px strip, because WebKit draws the system menu and ignores `min-height` | n/a (browser control) | The shared `select-control` treatment (custom chevron, `appearance: none`), so each menu is a 44 px target in every engine |
+| The light in-range status measured 4.46:1 | Brand `inRange` tokens | Adopted [poolser-app/brand@7895da6](https://github.com/poolser-app/brand/commit/7895da6cb22015f5ab05cb8d52ccc8eacb0529c3) (light jade `#187A66`, 4.58:1 on `#E5F3ED`); `npm run check:brand` verifies the new copies |
 
 ## Release criteria
 
 | #6 criterion | Status | Notes |
 | --- | --- | --- |
 | Network, wallets, history and collection milestones complete; platform and wallet limits documented | Met | Matrix above; limits in [validation](VALIDATION.md) and [native parity](NATIVE_PARITY.md) |
-| Desktop/mobile layouts against the native brand in light/dark | Met in Chromium | Sweep at 320, 390 and 1280 px, light and dark: no page overflow in 168 runs. Fixture captures compared with native All Wallets, popover and card captures |
-| Enlarged text | Met in Chromium | Sweep with 200% root text at 320 px dark and 1280 px light: no overflow or clipped controls. Most type is set in px, so browser zoom rather than a default-font-size change is the effective enlargement path |
-| Keyboard | Met in Chromium | Existing fixture checks (focus trap, Escape, focus return) plus sweep: every interactive element has an accessible name |
+| Desktop/mobile layouts against the native brand in light/dark | Met | Sweep at 320, 390 and 1280 px, light and dark, in Chrome, Firefox and WebKit: no page overflow in 504 runs. Fixture captures compared with native All Wallets, popover and card captures |
+| Enlarged text | Met | Sweep with 200% root text at 320 px dark and 1280 px light: no overflow or clipped controls. Most type is set in px, so browser zoom rather than a default-font-size change is the effective enlargement path |
+| Keyboard | Met | Existing fixture checks (focus trap, Escape, focus return) plus sweep: every interactive element has an accessible name |
 | Screen readers | Not checked | Needs a VoiceOver/NVDA pass on Settings, All Wallets, Details, history chart and Collect |
-| Contrast | One gap | Every solid-background text passes WCAG AA except the in-range status pill: brand `inRange` tint `#187C67` on `#E5F3ED` is 4.46:1 at 11 px (needs 4.5:1). Native uses the same pair, so the fix belongs in [poolser-app/brand](https://github.com/poolser-app/brand) first. Text on the All Wallets gradient, which the sweep cannot measure, was computed at both gradient ends: white is at least 6.1:1 and the secondary `#E1EFED` at least 5.16:1 in light, more in dark |
+| Contrast | Met | Every solid-background text passes WCAG AA in all three engines. The in-range status was 4.46:1 with brand `#187C67`; brand revision `7895da6` (light jade `#187A66`) raised it to 4.58:1 and is adopted here. Native still needs to adopt it. Text on the All Wallets gradient, which the sweep cannot measure, was computed at both gradient ends: white is at least 6.1:1 and the secondary `#E1EFED` at least 5.16:1 in light, more in dark |
 | Reduced motion | Met | `motion` tests and [validation](VALIDATION.md#soft-crest-and-fee-water-10) |
-| Loading, empty, unavailable, stale, offline/reconnect, interrupted discovery/history | Met in Chromium | Deterministic tests plus fixtures `refresh-unavailable`, `history-*`, `operations-storage-*`, `motion-syncing`, `motion-paused` |
-| Supported browsers | Partial | Chrome 160 (Playwright, temporary profile) run in full. Earlier milestones used WebKit and Dia. Firefox and Safari need Playwright's engines or a manual pass |
+| Loading, empty, unavailable, stale, offline/reconnect, interrupted discovery/history | Met | Deterministic tests plus fixtures `refresh-unavailable`, `history-*`, `operations-storage-*`, `motion-syncing`, `motion-paused` |
+| Supported browsers | Met for engines; real browsers partly | Full sweep, 168 runs each with no findings: Chrome 160 (installed, temporary profile), Firefox 159 and WebKit 27.2 (Playwright builds). Earlier milestones also used the in-app WebKit browser and Dia. Shipping Safari and Firefox and mobile browsers on devices have not been checked by hand. Dates follow the browser locale, so the Playwright Firefox build (en-US) shows "Dec 5, 2026" where the others show "5 Dec 2026" |
 | Provider-key handling, dependency/build configuration | Met | Key stays in browser storage with a Forget action; serializers whitelist fields (`wallets`, `storage` tests); production bundle has no fixtures, no `console` calls and no credentials |
 | Security headers | Defined, verified locally | Header set in `vite.config.ts` and [release](RELEASE.md#response-headers). `npm run preview` with the headers: demo, Settings and Details load with no CSP violations; public RPC, DefiLlama, GeckoTerminal and both artwork hosts are allowed; an unlisted host is blocked |
 | Working preview, deployment to the confirmed address, smoke checks, rollback | Blocked | Needs the domain and hosting from [.github#2](https://github.com/poolser-app/.github/issues/2) |
@@ -55,8 +57,8 @@ Kept from [native parity](NATIVE_PARITY.md): no menu-bar panel, source selection
 
 ## Remaining before release
 
-1. Brand: raise the in-range status contrast to 4.5:1 in the shared tokens, then adopt the new revision here and in native.
+1. Native: adopt brand revision `7895da6` so both apps show the same jade.
 2. Screen-reader pass (VoiceOver with Safari, NVDA with Firefox or Chrome).
-3. Firefox and Safari runs of `npm run test:acceptance:browser` and of the Collect fixture.
+3. A hand check in shipping Safari and Firefox and on a phone, including the Collect fixture.
 4. A real wallet-extension collect on a test position (MetaMask and Rabby).
 5. Domain, hosting, deployment, smoke checks and rollback once [.github#2](https://github.com/poolser-app/.github/issues/2) is decided.

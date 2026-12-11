@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/poolser-app/brand",
-  "revision": "dc734b0513d7a642bf2bc37f391115e942daa8c7",
+  "revision": "7895da6cb22015f5ab05cb8d52ccc8eacb0529c3",
   "files": {
     "public/brand/AppLogo.png": {
       "source": "assets/AppLogo.png",
@@ -12,11 +12,11 @@
     },
     "src/brand/colors.json": {
       "source": "tokens/colors.json",
-      "sha256": "a643e49808aaf90406523bdd573c59b2fe703936d5ecc477c0fe5a0034e278f5"
+      "sha256": "0e2e99fa8555c0616b9795030910e6c046ddde8fb3fb3cabebeb5beec74a40ee"
     },
     "docs/brand/BRAND.md": {
       "source": "BRAND.md",
-      "sha256": "ef02ff26ad390654282d7d9537039a19c451286b1ae011619f05380829c0cdaf"
+      "sha256": "203984f21a4fc11bbdc529698f31f979f8b10e359e008180a49c30d3c8bdb552"
     }
   }
 }

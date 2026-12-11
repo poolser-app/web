@@ -251,7 +251,7 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .details-action .uniswap-link { font-size: 1rem; }
 }
 
-.wallet-selector { flex: 1; min-width: 0; max-width: 230px; }
+.wallet-selector { flex: 1; min-width: 0; max-width: 230px; color: var(--primaryText); }
 .wallet-selector select { border: 0; background: transparent; color: var(--primaryText); font-weight: 600; width: 100%; min-height: 44px; text-overflow: ellipsis; }
 .wallet-pages { display: flex; align-items: center; justify-content: center; gap: 8px; margin: -4px 0 12px; font-size: .75rem; color: var(--secondaryText); }
 .wallet-pages .chip, .wallet-pages button { min-height: 44px; min-width: 44px; }
@@ -302,7 +302,7 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .list-filters > div { display: flex; flex-wrap: wrap; gap: 8px 12px; border: 1px solid var(--cardLine); border-radius: 12px; padding: 12px; margin-top: 8px; }
 .list-filters label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 44px; }
 .list-filters input { width: 18px; height: 18px; accent-color: var(--barToday); }
-.list-filters select { min-height: 44px; }
+.list-filters select { min-height: 44px; border: 1px solid var(--cardLine); border-radius: 8px; background: var(--card); color: var(--primaryText); padding: 4px 34px 4px 10px; }
 .list-filters p { flex-basis: 100%; margin: 0; }
 .position-controls .chip, .position-controls select { min-height: 44px; }
 .position-actions { font-size: .75rem; color: var(--secondaryText); border-top: 1px solid var(--hairline); margin-top: 10px; }

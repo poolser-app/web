@@ -2,6 +2,8 @@
 
 Read README.md for this repository's scope. Before interface changes, read the shared guide at https://github.com/poolser-app/brand/blob/main/BRAND.md and the consumer's pinned version once adopted. Keep local implementation guidance up to date with visual and interaction changes. Preserve financial data semantics, truthful unavailable states, light/dark appearance, keyboard/screen-reader access and reduced motion.
 
+The adopted shared guide is [docs/brand/BRAND.md](docs/brand/BRAND.md); web layout and interaction decisions live in [docs/BRAND.md](docs/BRAND.md). Keep them in sync with interface changes. [docs/PRIVACY.md](docs/PRIVACY.md) describes browser-only storage and provider data flow. Production publishing is a separate roadmap milestone.
+
 Use the original Poolser artwork from a reviewed brand commit. Keep required assets local and record the adopted commit; do not fetch mutable brand files at runtime or during builds. Never commit credentials, real wallet configuration or private portfolio captures.
 
 Shared policy source: [native AGENTS.md at 2156823](https://github.com/poolser-app/native/blob/215682391bcacc9ccb55f2e051bddd608512b42f/AGENTS.md). The shared section below is copied locally; no external include is required. Synchronize it with the canonical native section when that policy changes.
@@ -39,6 +41,6 @@ Shared policy source: [native AGENTS.md at 2156823](https://github.com/poolser-a
 
 Use the native implementation, financial fixtures, labels and screenshots as the specification. Read docs/BRAND.md, the pinned shared guide and docs/PRIVACY.md when present. Preserve native meaning while adapting dialogs, navigation, lifecycle and input to the browser; no invented slogans or repeated field headings.
 
-Read-only monitoring needs a public address, not wallet connection. Keep provider keys in page memory and signing inside the wallet; do not import native Keychain or closed-browser monitoring claims. Chain/version capabilities, caches, native assets, price IDs, pool references and request budgets must come from the reviewed configuration, not hardcoded Ethereum assumptions.
+Read-only monitoring needs a public address, not wallet connection. Keep provider keys local to the browser with a working Forget action and signing inside the wallet; do not import native Keychain or closed-browser monitoring claims. Chain/version capabilities, caches, native assets, price IDs, pool references and request budgets must come from the reviewed configuration, not hardcoded Ethereum assumptions.
 
 When package scripts exist, use npm test, npm run check:brand and npm run build for relevant application changes. Use public RPCs and fictional/sanitized fixtures for live checks; no personal credentials are required to develop. Keep CORS, provider restrictions, per-chain failures and incomplete/stale data truthful. Update the owning issue and parity checklist without claiming unimplemented milestones. Keep predecessor PR dependencies explicit.

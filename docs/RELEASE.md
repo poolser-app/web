@@ -1,6 +1,6 @@
 # Release checklist
 
-What a reviewed build needs before it is published. Publication itself waits for the confirmed domain, hosting and privacy details in [poolser-app/.github#2](https://github.com/poolser-app/.github/issues/2); nothing here deploys the app.
+The planned public address is `https://app.poolser.app`. Final privacy and publication are tracked in [poolser-app/.github#2](https://github.com/poolser-app/.github/issues/2) and [web#6](https://github.com/poolser-app/web/issues/6).
 
 ## Build
 
@@ -15,7 +15,7 @@ npm run build
 
 ## Response headers
 
-`vite.config.ts` defines the headers and applies them to `npm run preview`, so the production bundle can be checked locally with them. The host must send the same set on every response:
+`vercel.json` defines the release headers. Vite reads the same policy for `npm run preview` so it can be checked locally. Vercel adds HSTS on hosted HTTPS responses.
 
 | Header | Value and reason |
 | --- | --- |
@@ -24,9 +24,17 @@ npm run build
 | `X-Content-Type-Options` | `nosniff` |
 | `Permissions-Policy` | Camera, microphone, geolocation, payment and USB disabled |
 | `Cross-Origin-Opener-Policy` | `same-origin` |
-| `Strict-Transport-Security` | Set by the host once HTTPS is confirmed on the final domain |
+| `Strict-Transport-Security` | Added by Vercel over HTTPS |
 
-Browser wallets inject their provider into the page themselves, so Collect needs no extra source. When a network, price service or artwork host is added, update `connect` in `vite.config.ts` and this table in the same change, then run the preview check below.
+Browser wallets inject their provider into the page themselves, so Collect needs no extra source. When a network, price service or artwork host is added, update `connect-src` in `vercel.json` and this table in the same change, then run the preview check below.
+
+## Hosting
+
+Use the `poolser-web` Vercel Hobby project for the static Vite bundle. Its Vercel project settings leave Git integration disconnected and automatic production domain assignment off. An approved release uses a manually staged deployment from a reviewed `main` commit. The host has no application credentials. Users supply any Infura key in their own browser.
+
+- Stage a production build on its unique Vercel URL with production domain assignment skipped. Run the preview checks below, compare the live response headers and cache policy, and finish the [browser and wallet acceptance checks](ACCEPTANCE.md).
+- For launch, add the `app` CNAME in Porkbun using the value shown for `app.poolser.app` in Vercel's domain settings. Once DNS and TLS are valid, promote the checked deployment and repeat the smoke checks on the final domain.
+- Roll back to the previous production deployment using Vercel Instant Rollback. On Hobby, rollback is limited to the immediately preceding production release.
 
 ## Preview check
 

@@ -95,13 +95,13 @@ p, h1, h2, h3 { margin: 0; }
 .empty-positions { border: 1px solid var(--cardLine); border-radius: 18px; padding: 28px; text-align: center; font-size: 13px; line-height: 1.7; }
 .empty-positions h2 { font-size: 15px; font-weight: 500; }
 .empty-positions p { color: var(--secondaryText); margin-top: 8px; }
-.app-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 4px 8px; font-size: 12px; color: var(--secondaryText); }
-.app-footer > span { display: flex; align-items: center; gap: 8px; }
+.app-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; padding: 16px 4px 8px; font-size: 12px; color: var(--secondaryText); }
+.app-footer > span { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .app-footer i { width: 6px; height: 6px; border-radius: 50%; background: var(--fees); flex-shrink: 0; }
 .app-footer .stale i { background: var(--nearEdge-tint); }
-.app-footer a { text-decoration: none; padding: 8px 0; }
-.prototype-note { color: var(--secondaryText); font-size: 10px; line-height: 1.6; padding: 0 4px; }
-.prototype-note span { display: block; }
+.app-footer-links { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.app-footer-links a { display: inline-flex; align-items: center; min-height: 44px; }
+.app-disclaimer { color: var(--secondaryText); font-size: .75rem; line-height: 1.6; padding: 0 4px; }
 .setup-card { background: var(--card); border: 1px solid var(--cardLine); border-radius: 18px; padding: 24px; max-width: 460px; margin: 12px auto; }
 .setup-card h1 { font: 600 22px "Avenir Next", Avenir, system-ui, sans-serif; margin-bottom: 24px; }
 fieldset { border: 0; border-bottom: 1px solid var(--hairline); padding: 0 0 18px; margin: 0 0 18px; min-width: 0; }
@@ -432,7 +432,6 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .settings-dialog .operation-fields label { font-size: .8125rem; }
 .settings-dialog .operation-fields input { height: auto; min-height: 44px; padding: 10px 12px; }
 .settings-dialog form input[type="checkbox"] { min-height: 18px; }
-.app-footer { flex-wrap: wrap; }
 .settings-dialog form button, .settings-dialog .provider-option { min-height: 44px; }
 .settings-dialog .dialog-header button, .logs-dialog button { font-size: .8125rem; flex-shrink: 0; }
 .settings-dialog .data-settings, .logs-dialog .field-note { font-size: .75rem; }

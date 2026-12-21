@@ -90,7 +90,7 @@ p, h1, h2, h3 { margin: 0; }
 .distance { font-size: 12px; color: var(--statusTint); font-weight: 600; margin-top: 10px; }
 .read-errors { padding: 12px 12px 12px 26px; background: var(--outOfRange-background); color: var(--outOfRange-tint); font-size: 12px; line-height: 1.6; border-radius: 10px; margin: 12px 0 0; }
 .position-footer { border-top: 1px solid var(--hairline); margin-top: 14px; padding-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
-.details-button { display: grid; place-items: center; color: var(--secondaryText); margin-left: auto; background: none; min-height: 36px; min-width: 36px; border-radius: 8px; }
+.details-button { display: grid; place-items: center; margin-left: auto; min-width: 44px; }
 .details-button svg { width: 17px; height: 17px; }
 .empty-positions { border: 1px solid var(--cardLine); border-radius: 18px; padding: 28px; text-align: center; font-size: 13px; line-height: 1.7; }
 .empty-positions h2 { font-size: 15px; font-weight: 500; }
@@ -119,7 +119,19 @@ input::placeholder { color: var(--secondaryText); opacity: .8; }
 .primary-button, .secondary-button { min-height: 44px; flex: 1; border-radius: 10px; padding: 10px 16px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .primary-button { color: var(--onStrong); background: var(--strong); }
 .secondary-button { color: var(--primaryText); background: var(--control); }
-.text-button { background: transparent; color: var(--secondaryText); padding: 8px; font-size: 12px; min-height: 36px; }
+.text-button, .details-button {
+  background: var(--action-fill, var(--control));
+  border: 1px solid var(--action-line, color-mix(in srgb, var(--secondaryText) 64%, var(--control)));
+  border-radius: 8px;
+  color: var(--primaryText);
+  min-height: 44px;
+}
+.text-button { padding: 6px 10px; font-size: .75rem; font-weight: 600; overflow-wrap: anywhere; }
+@media (hover: hover) {
+  .text-button:not(:disabled):hover, .details-button:hover, .refresh-status .dismiss-status:hover {
+    background: color-mix(in srgb, currentColor 16%, var(--action-fill, var(--control)));
+  }
+}
 .form-error { color: var(--outOfRange-tint); background: var(--outOfRange-background); border-radius: 10px; font-size: 12px; line-height: 1.6; margin-top: 12px; padding: 12px; overflow-wrap: anywhere; }
 .load-status { font-size: 12px; line-height: 1.6; color: var(--secondaryText); }
 .load-status:not(:empty) { margin-top: 12px; padding: 12px; background: var(--control); border-radius: 12px; }
@@ -129,11 +141,12 @@ input::placeholder { color: var(--secondaryText); opacity: .8; }
 .data-settings { border-top: 1px solid var(--hairline); margin-top: 20px; padding-top: 16px; color: var(--secondaryText); font-size: 12px; line-height: 1.6; }
 .data-settings summary { min-height: 32px; }
 .data-settings p { margin: 8px 0; }
+.data-settings button { max-width: 100%; margin: 4px 0; }
+.data-settings button + button { margin-inline-start: 8px; }
 dialog { width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: auto; padding: 20px; border: 1px solid var(--cardLine); border-radius: 18px; background: var(--card); color: var(--primaryText); box-shadow: 0 16px 64px #10262d30; }
 dialog::backdrop { background: #10262d66; }
 .dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; }
 .dialog-header h2 { font: 600 18px "Avenir Next", Avenir, system-ui, sans-serif; }
-.dialog-header .text-button { color: var(--barToday); }
 .explanation { font-size: 14px; line-height: 1.6; }
 .balance-tiles { display: flex; flex-wrap: wrap; gap: 12px; }
 .balance-tiles > div { background: var(--popover); padding: 12px; border-radius: 12px; min-width: min(150px, 100%); flex: 1; }
@@ -189,17 +202,44 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 @media (max-width: 360px) { .network-options { grid-template-columns: 1fr; } }
 
 .reserved { visibility: hidden; }
-.refresh-status { position: fixed; z-index: 5; bottom: max(24px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: max-content; max-width: min(440px, calc(100% - 32px)); margin: 0; padding: 6px 8px 6px 14px; border: 1px solid color-mix(in srgb, var(--onStrong) 18%, transparent); border-radius: 16px; background: var(--strong); color: var(--onStrong); box-shadow: 0 10px 28px #00000030, 0 2px 6px #00000020; font-size: 13px; line-height: 1.4; }
+.refresh-status {
+  --action-fill: color-mix(in srgb, var(--onStrong) 8%, var(--strong));
+  --action-line: color-mix(in srgb, var(--onStrong) 60%, var(--strong));
+  position: fixed;
+  z-index: 5;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(440px, calc(100% - 32px));
+  margin: 0;
+  padding: 8px 10px 8px 14px;
+  border: 1px solid color-mix(in srgb, var(--onStrong) 18%, transparent);
+  border-radius: 16px;
+  background: var(--strong);
+  color: var(--onStrong);
+  box-shadow: 0 10px 28px #00000030, 0 2px 6px #00000020;
+  font-size: 13px;
+  line-height: 1.4;
+}
 .refresh-state-icon { display: flex; }
 .refresh-state-icon svg { width: 24px; height: 24px; }
 .refresh-copy { min-width: 0; }
 .refresh-heading { font-weight: 600; }
 .refresh-heading span { font-weight: 400; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.refresh-status .text-button, .refresh-status .dismiss-status { color: inherit; flex-shrink: 0; }
-.refresh-status .dismiss-status { width: 44px; height: 44px; font-size: 22px; background: none; }
-.refresh-status button:hover { background: color-mix(in srgb, var(--onStrong) 12%, transparent); }
+.refresh-status button { color: inherit; }
+.refresh-status .pause-status { max-width: 10rem; }
+.refresh-status .dismiss-status { width: 44px; height: 44px; font-size: 22px; background: var(--action-fill); border: 1px solid var(--action-line); }
 .refresh-status button:focus-visible { outline-color: var(--onStrong); }
-.refresh-status.updating { width: min(440px, calc(100% - 32px)); }
+.refresh-status.updating { width: min(440px, calc(100% - 32px)); grid-template-columns: 24px minmax(0, 1fr) minmax(0, max-content); }
+@media (max-width: 360px) {
+  .refresh-status.updating { grid-template-columns: 24px minmax(0, 1fr); }
+  .refresh-status .pause-status { grid-column: 2; justify-self: start; max-width: 100%; }
+}
 .refresh-phase { margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .refresh-status progress { display: block; width: 100%; height: 4px; margin: 6px 0 3px; accent-color: var(--onStrong); }
 .refreshing svg { animation: refresh-turn 1.2s linear infinite; }
@@ -210,7 +250,7 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .position-dialog[open] { display: flex; flex-direction: column; }
 .position-dialog .dialog-header { padding: 10px 16px 4px; margin: 0; flex-shrink: 0; }
 .position-dialog .dialog-header h2 { font-size: 1rem; }
-.position-dialog .dialog-header button { font-size: .75rem; min-width: 44px; min-height: 44px; padding: 6px; color: var(--fees); }
+.position-dialog .dialog-header button { font-size: .75rem; min-width: 44px; min-height: 44px; padding: 6px; }
 .details-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 8px 16px 16px; display: grid; gap: 16px; }
 .details-body h3 { font-size: .75rem; font-weight: 600; color: var(--secondaryText); margin-bottom: 8px; }
 .details-body .balance-tiles { gap: 8px; }
@@ -298,7 +338,9 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .wallet-card .positions { margin-top: 12px; }
 .wallet-card .chain-statuses { font-size: .7rem; }
 .list-filters { flex-basis: 100%; font-size: .8125rem; color: var(--secondaryText); }
-.list-filters > summary { min-height: 44px; display: flex; align-items: center; width: max-content; padding: 0 10px; border: 1px solid var(--cardLine); border-radius: 12px; background: var(--card); }
+.list-filters > summary, .position-actions > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: fit-content; max-width: 100%; }
+.list-filters > summary::after, .position-actions > summary::after { content: ''; width: 6px; height: 6px; flex-shrink: 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.list-filters[open] > summary::after, .position-actions[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .list-filters > div { display: flex; flex-wrap: wrap; gap: 8px 12px; border: 1px solid var(--cardLine); border-radius: 12px; padding: 12px; margin-top: 8px; }
 .list-filters label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 44px; }
 .list-filters input { width: 18px; height: 18px; accent-color: var(--barToday); }
@@ -306,8 +348,8 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .list-filters p { flex-basis: 100%; margin: 0; }
 .position-controls .chip, .position-controls select { min-height: 44px; }
 .position-actions { font-size: .75rem; color: var(--secondaryText); border-top: 1px solid var(--hairline); margin-top: 10px; }
-.position-actions summary { min-height: 44px; display: flex; align-items: center; }
-.position-actions > div { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.position-actions > summary { margin-top: 8px; }
+.position-actions > div { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; }
 .position-actions button, .position-actions a { color: var(--primaryText); background: var(--control); padding: 10px; border-radius: 8px; min-height: 44px; display: inline-flex; align-items: center; font-size: .75rem; text-decoration: none; text-align: left; }
 .saved-wallets { list-style: none; margin: 0 0 12px; padding: 0; }
 .saved-wallets li { padding: 12px 0; border-bottom: 1px solid var(--hairline); }
@@ -391,7 +433,6 @@ dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .settings-dialog .operation-fields input { height: auto; min-height: 44px; padding: 10px 12px; }
 .settings-dialog form input[type="checkbox"] { min-height: 18px; }
 .app-footer { flex-wrap: wrap; }
-.app-footer > .text-button { min-height: 44px; }
 .settings-dialog form button, .settings-dialog .provider-option { min-height: 44px; }
 .settings-dialog .dialog-header button, .logs-dialog button { font-size: .8125rem; flex-shrink: 0; }
 .settings-dialog .data-settings, .logs-dialog .field-note { font-size: .75rem; }

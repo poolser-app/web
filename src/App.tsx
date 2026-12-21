@@ -488,7 +488,15 @@ export default function App() {
       {shownState.wallets.length > 0 && <>{error && <p className="form-error" role="alert">{error}</p>}{storageNotice && <p className="field-note" role="status">{storageNotice}</p>}{message && <p className="field-note" role="status">{message}</p>}</>}
     </main>
     <p className="monitor-notice" role="status">{inDemo ? 'Demo is offline. Automatic refresh and notifications are inactive.' : monitorNotice}</p>
-    <footer className="app-footer"><button className="text-button" onClick={() => { setCopyNotice(''); setLogsOpen(true); }}>Logs</button><span className={!complete ? 'stale' : ''}><i aria-hidden="true"/>{busy && !historyBusy ? 'Updating…' : inDemo ? 'Fictional data · not connected' : (all ? lastUpdate : snapshot?.updatedAt ?? 0) > 0 ? `Last available update ${new Date(all ? lastUpdate : snapshot!.updatedAt).toLocaleString()}${!complete ? ' · incomplete' : ''}` : 'No portfolio data available'}</span><a href="https://github.com/poolser-app/web" target="_blank" rel="noopener noreferrer">Source ↗</a></footer><p className="prototype-note">Browser prototype<span>Independent of Uniswap Labs and the Uniswap Protocol.</span></p>
+    <footer className="app-footer">
+      <button className="text-button" onClick={() => { setCopyNotice(''); setLogsOpen(true); }}>Logs</button>
+      <span className={!complete ? 'stale' : ''}><i aria-hidden="true"/>{busy && !historyBusy ? 'Updating…' : inDemo ? 'Fictional data · not connected' : (all ? lastUpdate : snapshot?.updatedAt ?? 0) > 0 ? `Last available update ${new Date(all ? lastUpdate : snapshot!.updatedAt).toLocaleString()}${!complete ? ' · incomplete' : ''}` : 'No portfolio data available'}</span>
+      <nav className="app-footer-links" aria-label="Poolser links">
+        <a href="https://poolser.app/">Website</a>
+        <a href="https://github.com/poolser-app/web" target="_blank" rel="noopener noreferrer">Source ↗</a>
+      </nav>
+    </footer>
+    <p className="app-disclaimer">Independent of Uniswap Labs and the Uniswap Protocol.</p>
     {logsOpen && <Modal title="Logs" className="logs-dialog" onClose={() => setLogsOpen(false)}><p className="field-note">Last {logs.length} of at most 100 session events. Fixed refresh/lifecycle messages only; no keys, URLs, wallet configuration or portfolio data. Reload clears logs.</p><div className="settings-actions"><button className="secondary-button" disabled={!logs.length} onClick={() => void copyText(diagnosticText(logs), setCopyNotice)}>Copy logs</button><button className="text-button" disabled={!logs.length} onClick={() => { setLogs([]); setCopyNotice('Logs cleared.'); }}>Clear logs</button></div>{copyNotice && <p role="status">{copyNotice}</p>}<ol className="diagnostic-log">{[...logs].reverse().map((entry, i) => <li key={`${entry.time}-${i}`}><time dateTime={new Date(entry.time).toISOString()}>{new Date(entry.time).toLocaleTimeString()}</time><span>{diagnosticMessages[entry.code]}</span></li>)}</ol>{!logs.length && <p>No logs yet.</p>}</Modal>}
     {settingsOpen && <Modal title="Settings" className="settings-dialog" onClose={closeSettings}>{connection}</Modal>}
   </div>;

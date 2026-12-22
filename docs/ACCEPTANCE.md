@@ -66,6 +66,8 @@ Rechecked main at [`cc799819`](https://github.com/poolser-app/web/commit/cc79981
 - From the production origin, Chrome, Playwright Firefox and Playwright WebKit all read a Base block and USDC decimals, received CoinGecko and DefiLlama prices and GeckoTerminal market data, and decoded the token and network images. Ethereum dRPC returned HTTP 429 in all three engines. No credentials were used for these probes.
 - `npm run test:networks`, using its synthetic address: nine networks were ready. Celo was partial because v3 ownership could not be read. Ethereum and BSC were unavailable due to RPC rate limits. `npm run test:live` and `npm run test:history:live` also encountered rate limits. Earlier successful public reads, including the original v3/v4 evidence, are recorded in [validation](VALIDATION.md#public-live-reads).
 
+- A live Ethereum v3 Collect attempt found the selected position, but the public RPC returned incomplete position data on refresh and Poolser kept Collect unavailable. A separate read-only RPC simulation returned positive fees and a gas estimate. The in-app review, wallet approval and receipt remain unverified.
+
 ## Remaining for final acceptance
 
 1. Screen-reader pass in Safari with VoiceOver and in Firefox or Chrome with NVDA. Cover Settings, All Wallets, Position details, the history chart and Collect.

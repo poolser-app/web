@@ -41,7 +41,7 @@ Evidence links point to [validation](VALIDATION.md), the deterministic tests in 
 | Desktop/mobile layouts against the native brand in light/dark | Met | Sweep at 320, 390 and 1280 px, light and dark, in Chrome, Firefox and WebKit: no page overflow in 504 runs. Fixture captures compared with native All Wallets, popover and card captures |
 | Enlarged text | Met | Sweep with 200% root text at 320 px dark and 1280 px light: no overflow or clipped controls. Most type is set in px, so browser zoom rather than a default-font-size change is the effective enlargement path |
 | Keyboard | Met | Existing fixture checks (focus trap, Escape, focus return) plus sweep: every interactive element has an accessible name |
-| Screen readers | Not checked | Needs a VoiceOver/NVDA pass on Settings, All Wallets, Details, history chart and Collect |
+| Screen readers | Safari VoiceOver interaction checked; speech and NVDA pending | The [Safari VoiceOver check](#safari-voiceover) covers Settings, All Wallets, Details, the fee chart and simulated Collect |
 | Contrast | Met | Every solid-background text passes WCAG AA in all three engines. The in-range status was 4.46:1 with brand `#187C67`; brand revision `7895da6` (light jade `#187A66`) raised it to 4.58:1 and is adopted here. The [native brand manifest](https://github.com/poolser-app/native/blob/main/docs/brand/manifest.json) now uses the same revision. Text on the All Wallets gradient, which the sweep cannot measure, was computed at both gradient ends: white is at least 6.1:1 and the secondary `#E1EFED` at least 5.16:1 in light, more in dark |
 | Reduced motion | Met | `motion` tests and [validation](VALIDATION.md#soft-crest-and-fee-water-10) |
 | Loading, empty, unavailable, stale, offline/reconnect, interrupted discovery/history | Met | Deterministic tests plus fixtures `refresh-unavailable`, `history-*`, `operations-storage-*`, `motion-syncing`, `motion-paused` |
@@ -69,8 +69,20 @@ Rechecked main at [`cc799819`](https://github.com/poolser-app/web/commit/cc79981
 - Live Ethereum v3 Collect: incomplete public RPC data kept Collect unavailable. Refresh with Infura made Collect available. The owner connected the matching account in Ambire, then Poolser completed the simulation and gas estimation and opened Review collection. The screen showed the recipient, position manager, positive token fees, estimated gas fee and zero native value. This review stopped before requesting a signature.
 - A separate live Ethereum v3 **Collect all** run through Safe passed end to end. The on-chain receipt showed successful Safe execution and four Uniswap Collect events with matching token transfers. The wallet owner confirmed that Poolser displayed **Confirmed** in Collection status and refreshed **Unclaimed fees** after inclusion.
 
+## Safari VoiceOver
+
+Checked Safari 27.0.1 with macOS VoiceOver enabled, against the offline demo and local history and Collect fixtures. Evidence covers VoiceOver activation commands, keyboard focus and the Safari accessibility tree. VoiceOver's spoken output and caption panel could not be captured in this session.
+
+| Screen | Observed |
+| --- | --- |
+| Settings | VO-Space opened Settings from its focused button. Focus landed on Cancel, the API key field was exposed as a labelled secure field, and Escape returned focus to Settings. |
+| All Wallets | The tree exposed the heading, total, wallet names and allocation percentages. VO-Space opened a wallet and focus moved to its portfolio. The chart and legend both expose allocation buttons for each wallet. Check how often VoiceOver announces the repeated labels. |
+| Position details | The dialog exposed its heading, Assets and the Pool yield disclosure. Focus moved to Done. A separate keyboard check returned focus to the position's Details button after Escape. |
+| Fee history chart | The focused day exposed a date and amount or Unavailable. Right Arrow, End and Home moved focus and selection to the expected days. Partial values included their coverage label. |
+| Collect | Review collection and Collection status moved focus to their headings. The local wallet fixture exposed pending and Confirmed states for v3 and v4 after a simulated receipt. No real wallet connected or transaction was broadcast. |
+
 ## Remaining for final acceptance
 
-1. Screen-reader pass in Safari with VoiceOver and in Firefox or Chrome with NVDA. Cover Settings, All Wallets, Position details, the history chart and Collect.
+1. Confirm spoken announcements in Safari with VoiceOver and run the NVDA pass in Firefox or Chrome. Cover Settings, All Wallets, Position details, the history chart and Collect.
 2. Check a physical phone, including the Collect fixture and real provider requests. Verify desktop notification delivery outside Chromium where supported. Repeat the funded public discovery and history checks when the RPC can serve them.
 3. Collect from a funded test position using MetaMask and Rabby. Confirm the network, account, position, recipient, contract destination, zero native value and network fee in the app review and wallet. The wallet owner approves the submission. Record the observed receipt and app reconciliation without publishing wallet configuration or portfolio captures.

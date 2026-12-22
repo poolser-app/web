@@ -19,7 +19,7 @@ Evidence links point to [validation](VALIDATION.md), the deterministic tests in 
 | [#11](https://github.com/poolser-app/web/issues/11) | Refresh settings, lifecycle, range alerts, diagnostics | PR #19 | `scheduler`, `operations`, `notifications`, `storage`, `rpc` tests; [validation](VALIDATION.md#operational-settings-and-browser-lifecycle-11); sweep `operations*` | Accepted with gaps: notification delivery outside Chromium |
 | [#4](https://github.com/poolser-app/web/issues/4) | History, Claimed, realized returns | PR #17, closed | `history` tests; sweep `history-*` | Accepted |
 | [#10](https://github.com/poolser-app/web/issues/10) | Soft Crest and fee water | PR #18, closed | `motion` tests; sweep `motion-*` | Accepted |
-| [#5](https://github.com/poolser-app/web/issues/5) | Reviewed browser-wallet collection | PR #20, closed | `collect` tests; `npm run test:collect:browser`; sweep `collect` | Accepted with gaps: real wallet extensions |
+| [#5](https://github.com/poolser-app/web/issues/5) | Reviewed browser-wallet collection | PR #20, closed | `collect` tests; `npm run test:collect:browser`; sweep `collect` | Accepted with gaps: Safe end-to-end passed; MetaMask and Rabby pending |
 
 #11's original "memory-only key" wording was superseded by the reviewed browser-local key design in #2 (documented in [data flow](PRIVACY.md)); the acceptance follows that design.
 
@@ -66,7 +66,8 @@ Rechecked main at [`cc799819`](https://github.com/poolser-app/web/commit/cc79981
 - From the production origin, Chrome, Playwright Firefox and Playwright WebKit all read a Base block and USDC decimals, received CoinGecko and DefiLlama prices and GeckoTerminal market data, and decoded the token and network images. Ethereum dRPC returned HTTP 429 in all three engines. No credentials were used for these probes.
 - `npm run test:networks`, using its synthetic address: nine networks were ready. Celo was partial because v3 ownership could not be read. Ethereum and BSC were unavailable due to RPC rate limits. `npm run test:live` and `npm run test:history:live` also encountered rate limits. Earlier successful public reads, including the original v3/v4 evidence, are recorded in [validation](VALIDATION.md#public-live-reads).
 
-- Live Ethereum v3 Collect: incomplete public RPC data kept Collect unavailable. Refresh with Infura made Collect available. The owner connected the matching account in Ambire, then Poolser completed the simulation and gas estimation and opened Review collection. The screen showed the recipient, position manager, positive token fees, estimated gas fee and zero native value. The check stopped before requesting a signature. Submission and receipt reconciliation remain open.
+- Live Ethereum v3 Collect: incomplete public RPC data kept Collect unavailable. Refresh with Infura made Collect available. The owner connected the matching account in Ambire, then Poolser completed the simulation and gas estimation and opened Review collection. The screen showed the recipient, position manager, positive token fees, estimated gas fee and zero native value. This review stopped before requesting a signature.
+- A separate live Ethereum v3 **Collect all** run through Safe passed end to end. The on-chain receipt showed successful Safe execution and four Uniswap Collect events with matching token transfers. The wallet owner confirmed that Poolser displayed **Confirmed** in Collection status and refreshed **Unclaimed fees** after inclusion.
 
 ## Remaining for final acceptance
 

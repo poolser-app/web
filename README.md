@@ -1,6 +1,8 @@
 # Poolser web
 
-A browser prototype for Uniswap positions on **12 native-supported networks**. v3 + v4: Ethereum, Base, Arbitrum, Optimism, Polygon and Unichain. v3 only: Avalanche, Celo, ZKsync, BSC, MegaETH and Monad. Blast is excluded from browser monitoring. Palm, Linea and Mantle have no supported deployment and cannot be enabled. Save named public wallets to see portfolio value, unclaimed fees, token amounts and labelled price ranges, individually or together in All Wallets. Monitoring needs no wallet connection or account. Collect explicitly connects a browser wallet. The optional demo uses fictional positions and makes no network requests.
+[Open Poolser in your browser](https://app.poolser.app/) · [Support](https://poolser.app/support/) · [Privacy](https://poolser.app/privacy/)
+
+Poolser monitors Uniswap positions on **12 native-supported networks**. v3 + v4: Ethereum, Base, Arbitrum, Optimism, Polygon and Unichain. v3 only: Avalanche, Celo, ZKsync, BSC, MegaETH and Monad. Blast is excluded from browser monitoring. Palm, Linea and Mantle have no supported deployment and cannot be enabled. Save named public wallets to see portfolio value, unclaimed fees, token amounts and labelled price ranges, individually or together in All Wallets. Monitoring needs no wallet connection or account. Collect explicitly connects a browser wallet. The optional demo uses fictional positions and makes no network requests.
 
 ## Run locally
 
@@ -23,7 +25,7 @@ Position-list controls include **In Range Only**, **All Versions/v3 Only/v4 Only
 
 Position details follows native Assets ordering and includes chain-aware pool Volume, TVL and estimated annual Pool yield from the last 24 hours. These optional GeckoTerminal reads happen directly in the browser when Details opens, independently of portfolio refresh. Missing/dynamic fees, unsupported APIs and failures stay unavailable; cached failures retain clearly stale pool figures. Pool TVL never supplies position value. Opened and position Pool level appear only when their v3 history is eligible.
 
-The app uses React, TypeScript and Vite; viem provides ABI encoding/decoding and Keccak. It has no backend or indexer. Contract addresses, deploy blocks, supported versions, native assets, price IDs, artwork and Uniswap slugs follow the pinned [native network configuration](docs/NETWORKS.md). The repository is a prototype; production hosting is a separate roadmap milestone.
+The app uses React, TypeScript and Vite; viem provides ABI encoding/decoding and Keccak. It has no backend or indexer. Contract addresses, deploy blocks, supported versions, native assets, price IDs, artwork and Uniswap slugs follow the pinned [native network configuration](docs/NETWORKS.md). Vercel serves the static production build. See the [release checklist](docs/RELEASE.md) for staging, promotion and rollback.
 
 ## Loading, pausing and unavailable data
 
@@ -78,17 +80,17 @@ The offline tests use encoded JSON-RPC/ABI fixtures and native parity cases. The
 
 `npm run test:networks` checks the configured public RPCs with a fictional address and prints only sanitized per-chain block/count/status evidence. It exits nonzero if any provider is unavailable. Provider results are observations, not guaranteed availability; see [validation](docs/VALIDATION.md).
 
-Shared identity is pinned in [docs/brand/manifest.json](docs/brand/manifest.json). Web interface adaptations are documented in [docs/BRAND.md](docs/BRAND.md), with [prototype data flow](docs/PRIVACY.md) separately from the native privacy policy. Keep adopted files local; update hashes and the reviewed brand revision together. No build fetches brand resources or fonts. Live token/network icons use the same public artwork sources as native with an in-memory cache and stable fallbacks; demo icons are pinned locally. Appearance, list preferences, active wallet/page and live/demo mode are also remembered locally. Saving settings is explicit; Cancel restores unsaved wallet/key/provider/network edits. Names are optional; addresses are validated and deduplicated without case. Wallet removal clears only its saved preferences, last-view snapshot and scan checkpoints, preserving the other wallets and the separate Infura key. Storage is versioned and validated; migration preserves the former single-wallet setup and cache, while unavailable/corrupt/quota-limited storage produces a visible notice.
+Shared identity is pinned in [docs/brand/manifest.json](docs/brand/manifest.json). Web interface adaptations are documented in [docs/BRAND.md](docs/BRAND.md), with [browser data flow](docs/PRIVACY.md) separately from the native privacy policy. Keep adopted files local; update hashes and the reviewed brand revision together. No build fetches brand resources or fonts. Live token/network icons use the same public artwork sources as native with an in-memory cache and stable fallbacks; demo icons are pinned locally. Appearance, list preferences, active wallet/page and live/demo mode are also remembered locally. Saving settings is explicit; Cancel restores unsaved wallet/key/provider/network edits. Names are optional; addresses are validated and deduplicated without case. Wallet removal clears only its saved preferences, last-view snapshot and scan checkpoints, preserving the other wallets and the separate Infura key. Storage is versioned and validated; migration preserves the former single-wallet setup and cache, while unavailable/corrupt/quota-limited storage produces a visible notice.
 
 For manual presentation edge cases, run the dev server and open `/tests/presentation.html` (fictional data and public artwork only; excluded from the production build). For delayed refresh, partial failure, Pause and local persistence checks, open `/tests/refresh.html` on a separate localhost port and use Reset fictional setup. It uses encoded RPC/price fixtures and a fictional key; it is excluded from the production bundle. For saved-wallet persistence, mixed failures, quota and unavailable-storage checks, open `/tests/wallets.html` on a dedicated QA origin and use Reset two fictional wallets; reset clears only Poolser keys on that origin. For pool-statistics fixtures, open `/tests/details-review.html`: its same-origin frames exercise desktop, mobile and short screens, light/dark appearance, 200% details text, inverted assets, dynamic fees, price gaps, partial/zero/unavailable data and cache expiry. `/tests/market-live.html` separately checks public Ethereum v3/v4 pools through actual browser CORS with no key or wallet. Development fixtures are excluded from the production build. See the [native parity checklist](docs/NATIVE_PARITY.md) for remaining work.
 
 ## Next milestones
 
-Production deployment and remaining work have separate [roadmap issues](https://github.com/poolser-app/.github/issues/1). Native menu-bar integration and widgets remain native features.
+The app is live. Final browser, wallet and accessibility acceptance is tracked in [web #6](https://github.com/poolser-app/web/issues/6). Native menu-bar integration and widgets remain native features.
 
 - [native](https://github.com/poolser-app/native): implementation reference and financial fixtures.
 - [brand](https://github.com/poolser-app/brand): shared guide and original artwork.
-- [website](https://github.com/poolser-app/website): product presentation, downloads, support and privacy pages.
+- [website](https://poolser.app/): product information, downloads, support and privacy pages.
 
 Poolser is an independent project with no affiliation, association or connection to Uniswap Labs or the Uniswap Protocol. “Uniswap” is a trademark of Uniswap Labs. MIT; see [LICENSE](LICENSE).
 
